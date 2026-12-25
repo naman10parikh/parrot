@@ -41,7 +41,7 @@ function icuPluralBranches(message) {
   const idx = message.search(/,\s*plural\s*,/);
   if (idx === -1) return out;
   const tokenRe = /(=\d+|zero|one|two|few|many|other)\s*\{/g;
-  tokenRe.lastIndex = message.indexOf(",", message.indexOf(",", idx + 1) + 1);
+  tokenRe.lastIndex = message.indexOf(",", idx + 1) + 1; // just past the comma that follows "plural"
   let m;
   while ((m = tokenRe.exec(message)) !== null) {
     let depth = 1, j = tokenRe.lastIndex, body = "";
@@ -85,11 +85,12 @@ function arPluralRoundTrips() {
   const branches = icuPluralBranches(msg);
   const pr = new Intl.PluralRules("ar");
   const counts = [1, 2, 6];
-  const rendered = counts.map((n) => branches.get(pr.select(n)) ?? branches.get("other") ?? "");
+  // No fallback to `other`: a missing category would still look distinct, but it is the wrong Arabic form.
+  const rendered = counts.map((n) => branches.get(pr.select(n)) ?? "");
   const distinct = new Set(rendered);
   const ok = rendered.every((s) => s.length > 0) && distinct.size === counts.length;
   const detail = counts.map((n, i) => `${n}→${pr.select(n)}:"${rendered[i]}"`).join("  ");
-  return { ok, detail };
+  return { ok, detail, branches };
 }
 
 /** Whether a real Next runtime is installed in the fixture (the additive live path). */
@@ -116,10 +117,18 @@ async function renderLive() {
         if (res.ok) { html = await res.text(); break; }
       } catch { /* not up yet */ }
     }
-    if (html === null) return fail("live render: next dev did not serve /ar/ within 60s");
+    // Throw, never fail() here: fail() exits at once and would skip cleanup(). main().catch reports the message.
+    if (html === null) throw new Error("live render: next dev did not serve /ar/ within 60s");
     const dirRtl = /<html[^>]*\bdir\s*=\s*["']rtl["']/.test(html);
-    if (!dirRtl) return fail(`live render: served /ar/ HTML did not contain <html dir="rtl">`);
+    if (!dirRtl) throw new Error(`live render: served /ar/ HTML did not contain <html dir="rtl">`);
     process.stdout.write(`  ✓ live /ar/ HTML has <html dir="rtl">\n`);
+    const plural = arPluralRoundTrips();
+    if (!plural.ok) throw new Error(`live render: /ar/ plural round-trip: ${plural.detail}`);
+    // The fixture's page.tsx renders cartSummary with count: 3, so the served HTML must show the Arabic form for 3.
+    const form = plural.branches.get(new Intl.PluralRules("ar").select(3)) ?? "";
+    const shown = form.replaceAll("#", new Intl.NumberFormat("ar").format(3));
+    if (!shown || !html.includes(shown)) throw new Error(`live render: served /ar/ HTML did not contain the Arabic plural for 3: "${shown}"`);
+    process.stdout.write(`  ✓ live /ar/ HTML has the Arabic plural for 3 → "${shown}"\n`);
     process.stdout.write(`\nsandbox: LIVE /ar/ render proof PASSED ✅\n`);
   } finally {
     cleanup();

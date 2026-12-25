@@ -27,9 +27,9 @@ const STOP = new Set(
     "their then there these they this to was will with you your we").split(" "),
 );
 
-/** Tokenize to lowercase alphanumeric word stems (cheap; no stemmer dependency). */
+/** Tokenize to lowercase words in any script (cheap; no stemmer dependency). A lone digit stays: JTBD-4 is not JTBD-1. */
 function tokenize(text) {
-  return (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 1 && !STOP.has(t));
+  return (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter((t) => !/^[a-z]$/.test(t) && !STOP.has(t));
 }
 
 /** Recursively collect every *.md under brain/. */
@@ -174,8 +174,8 @@ function snippetFor(text, qTerms) {
   let best = lines[0] || "";
   let bestHits = -1;
   for (const line of lines) {
-    const lower = line.toLowerCase();
-    const hits = qTerms.reduce((s, t) => s + (lower.includes(t) ? 1 : 0), 0);
+    const words = new Set(tokenize(line)); // whole words, as the index counts them: "ar" is not in "bearing"
+    const hits = qTerms.reduce((s, t) => s + (words.has(t) ? 1 : 0), 0);
     if (hits > bestHits) {
       bestHits = hits;
       best = line;

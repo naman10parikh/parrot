@@ -33,7 +33,8 @@ import { execFileSync } from "node:child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, "..");
-const RUNS_LOG = join(REPO_ROOT, "logs", "runs.jsonl");
+// PARROT_RUNS_LOG is the same override src/lib/logger.ts and scripts/runs-view.mjs use.
+const RUNS_LOG = process.env.PARROT_RUNS_LOG || join(REPO_ROOT, "logs", "runs.jsonl");
 const CLI = "bin/parrot"; // parrot's launcher: a thin shim that imports+CALLS main() from dist/cli/index.js.
                           // (running `node dist/cli/index.js` directly is a no-op — index.js only EXPORTS main.)
 const RENDER_AR = "sandbox/render-ar.mjs";
@@ -54,7 +55,16 @@ function loadDotEnv() {
   try {
     for (const line of readFileSync(join(REPO_ROOT, ".env"), "utf8").split("\n")) {
       const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-      if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+      if (!m || process.env[m[1]]) continue;
+      const raw = m[2].trim();
+      const quoted = /^(["'])(.*?)\1/.exec(raw);
+      const value = quoted ? quoted[2] : raw.replace(/(^|\s)#.*$/, "").trim();
+      // A template placeholder is not a key: leave it out, so the $0 local fallback runs.
+      if (m[1] === "E2B_API_KEY" && value && (!/^e2b_[A-Za-z0-9]{20,}$/.test(value) || /x{6}|your/i.test(value))) {
+        note("E2B_API_KEY in .env does not look like a key (e2b_ and 20 or more letters or digits), so it is ignored");
+        continue;
+      }
+      process.env[m[1]] = value;
     }
   } catch {
     // no .env — rely on the ambient environment (CI sets E2B_API_KEY as a secret).
@@ -73,6 +83,10 @@ function logRow(row) {
       JSON.stringify({
         ts: new Date().toISOString(),
         verb: "sandbox-boot",
+        // The fields scripts/runs-view.mjs groups and counts by (the LogEntry names in src/lib/logger.ts).
+        cmd: "sandbox-boot",
+        outcome: row.invariantHeld ? "pass" : "fail",
+        duration_ms: Math.round(performance.now()), // wall clock since this script started
         model: process.env.ANTHROPIC_MODEL || "default",
         ...row,
       }) + "\n",
@@ -219,7 +233,12 @@ async function runE2B() {
     const renderRun = await sbx.commands.run(
       `cd /home/user/parrot && node ${RENDER_AR} --mode local`,
       { timeoutMs: 60_000 },
-    );
+    ).catch((err) => {
+      // E2B throws CommandExitError on a non-zero exit. It carries exitCode, stdout and stderr, so a failed
+      // proof is still reported below. Any other error (timeout, lost sandbox) stays an error.
+      if (typeof err?.exitCode === "number") return err;
+      throw err;
+    });
     const arRenderOk = renderRun.exitCode === 0;
 
     // 5) Assert THE INVARIANT against the LIVE boot: the gate caught the planted pl gap AND /ar/ rendered.
@@ -272,6 +291,8 @@ async function copyPathIntoSandbox(sbx, absLocal, remote) {
   const st = statSync(absLocal);
   if (st.isDirectory()) {
     for (const entry of readdirSync(absLocal)) {
+      // An installed fixture (the live render path) holds a full Next tree. Neither in-VM proof reads it.
+      if (entry === "node_modules" || entry === ".next") continue;
       await copyPathIntoSandbox(sbx, join(absLocal, entry), `${remote}/${entry}`);
     }
   } else {

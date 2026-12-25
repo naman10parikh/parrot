@@ -6,14 +6,14 @@
 // RTL coverage proof — O11/O23). Exits non-zero on any failure. This is the merge gate that runs in CI on
 // every push (no browser, no install, no build — pure Node stdlib + global fetch). The real-browser layer
 // is test/e2e/cockpit.spec.ts (chromium-gated, best-effort in CI).
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const PORT = 7793 + (process.pid % 200); // avoid clashing with a dev cockpit on :7799
-const BASE = `http://localhost:${PORT}`;
+const PORT = 7800 + (process.pid % 200); // starts above the dev cockpit's :7799
+const BASE = `http://127.0.0.1:${PORT}`; // the address the server binds
 
 const fails = [];
 function ok(cond, label) {
@@ -45,16 +45,18 @@ function done(code) {
   process.exit(code);
 }
 
-async function waitUp(tries = 40) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      await fetch(BASE + "/api/brain/files");
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  }
-  throw new Error("cockpit did not come up on " + BASE);
+// Wait for the line our own server prints once it holds the port. An answer on the port is not enough: when our
+// server cannot start, that answer comes from another server.
+function waitUp(ms = 10_000) {
+  return new Promise((resolve, reject) => {
+    let out = "";
+    srv.stdout.on("data", (d) => {
+      out += d;
+      if (out.includes("parrot cockpit")) resolve();
+    });
+    srv.on("exit", (code) => reject(new Error(`cockpit server exited (code ${code}) before it served ${BASE}`)));
+    setTimeout(() => reject(new Error("cockpit did not come up on " + BASE)), ms);
+  });
 }
 
 try {
@@ -78,10 +80,18 @@ try {
 
   // view 4 + the LOAD-BEARING coverage proof — /ar-proof render
   const ar = await getText("/ar-proof");
-  ok(/<html[^>]+dir="rtl"/.test(ar), 'ar-proof: <html dir="rtl"> (RTL direction proven)');
+  ok(/<html[^>]+dir="rtl"/.test(ar), 'ar-proof: the page is served with <html dir="rtl">');
+  // The server writes that dir itself, so the fixture's layout needs its own check.
+  const layout = spawnSync("node", ["sandbox/render-ar.mjs", "--mode", "local"], { cwd: ROOT, encoding: "utf8" });
+  ok(layout.status === 0, `ar-proof: the fixture layout sets dir="rtl" for ar ${(layout.stderr || "").trim()}`.trim());
   const plurals = [...ar.matchAll(/<li[^>]*class="ar-plural"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].trim());
   ok(plurals.length === 3, "ar-proof: 3 CLDR plural categories rendered");
-  ok(new Set(plurals).size >= 2, "ar-proof: the plurals are DISTINCT per category (not the English fallback)");
+  // Compare without the count: "1 x" and "2 x" are one form.
+  const forms = [...new Set(plurals.map((p) => p.replace(/\p{N}+/gu, "").trim()))];
+  ok(
+    forms.length === 3 && forms.every((f) => /\p{Script=Arabic}/u.test(f)),
+    "ar-proof: the plurals are DISTINCT per category (not the English fallback)",
+  );
 
   if (fails.length) {
     console.error(`\ncockpit-smoke FAILED (${fails.length}):`);
