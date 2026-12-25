@@ -68,7 +68,7 @@ function looksLikeCopy(s: string): boolean {
   if (/^https?:\/\//i.test(trimmed)) return false; // URL
   if (/^[./~#?]/.test(trimmed)) return false; // path / fragment / query
   if (/^[A-Z0-9_]+$/.test(trimmed)) return false; // SCREAMING_CONST
-  if (!/[a-z]/i.test(trimmed)) return false; // no letters at all
+  if (!/\p{L}/u.test(trimmed)) return false; // no letters at all, in any script
   const words = trimmed.match(WORD_RE) ?? [];
   return words.length >= 2; // multi-word — the high-signal case the brain targets
 }
@@ -93,7 +93,8 @@ export function findHardcodedStrings(filePath: string, source: string): Hardcode
 
     // (1) JSX text content: `>Add to cart<` — text directly between tags, not inside an expression `{…}`.
     //     We look for `>` … `<` spans on a line and test the inner text.
-    const jsxTextRe = />([^<>{}]+)</g;
+    //     A tag edge is not an arrow (`=>`), a nested generic (`>>`) or a comparison (`a < b`).
+    const jsxTextRe = /(?<![=>])>([^<>{}]+)(?=<[/A-Za-z_$>])/g;
     for (let m = jsxTextRe.exec(line); m !== null; m = jsxTextRe.exec(line)) {
       const text = (m[1] ?? "").trim();
       if (looksLikeCopy(text)) {
@@ -108,10 +109,11 @@ export function findHardcodedStrings(filePath: string, source: string): Hardcode
     }
 
     // (2) User-facing JSX attributes with a literal string value: `placeholder="Search products"`.
-    const attrRe = /([A-Za-z][\w-]*)\s*=\s*"([^"]+)"/g;
+    //     Single quotes count too, but not a single-quoted string of markup: its inner attributes must still be seen.
+    const attrRe = /([A-Za-z][\w-]*)\s*=\s*(?:"([^"]+)"|'([^'<>]+)')/g;
     for (let m = attrRe.exec(line); m !== null; m = attrRe.exec(line)) {
       const attr = (m[1] ?? "").toLowerCase();
-      const text = (m[2] ?? "").trim();
+      const text = (m[2] ?? m[3] ?? "").trim();
       if (TECHNICAL_ATTRS.has(attr)) continue;
       // Flag known user-facing attrs; for unknown attrs, stay quiet (conservative — avoid false positives).
       if (USER_FACING_ATTRS.has(attr) && looksLikeCopy(text)) {

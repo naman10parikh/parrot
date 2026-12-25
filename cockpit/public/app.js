@@ -203,8 +203,8 @@ async function loadEvals() {
           F1 = <span class="${(e.f1 || 0) >= 0.8 ? "green" : "red"}">${esc(
             e.f1 != null ? (e.f1.toFixed ? e.f1.toFixed(3) : e.f1) : "—",
           )}</span> (bar ≥ 0.8) &nbsp;·&nbsp;
-          blocking failures: <span class="${e.blockingFail ? "red" : "green"}">${esc(
-            e.blockingFail == null ? "—" : e.blockingFail,
+          blocking failures: <span class="${(e.blockingFail || []).length ? "red" : "green"}">${esc(
+            e.blockingFail == null ? "—" : e.blockingFail.length ? e.blockingFail.join(", ") : "none",
           )}</span> &nbsp;·&nbsp; ${esc(blocking.length)} CI-blocking golden tasks</p>
         ${e.l3 && e.l3.note ? `<p class="faint">${esc(e.l3.note)}</p>` : ""}
       </div>
@@ -236,6 +236,7 @@ async function ask() {
       body: JSON.stringify(body),
     });
     const data = await r.json();
+    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
     const okVerdict = data.exit === 0;
     out.innerHTML = `
       <div class="card">

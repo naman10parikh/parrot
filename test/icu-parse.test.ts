@@ -30,9 +30,25 @@ describe("icu inspector (P6/P7/P8)", () => {
     expect(p7?.message).toMatch(/en-GB/);
   });
 
+  it("P7: flags a dash in a branch after the first, and not a dashed word in branch text", () => {
+    const later = inspectIcu("{loc, select, en {Color} en-GB {Colour} other {Color}}");
+    expect(later.warnings.filter((w) => w.pitfall === "P7")).toHaveLength(1);
+    const prose = inspectIcu("{g, select, male {a follow-up {name}} other {none}}");
+    expect(prose.hasSelect).toBe(true);
+    expect(prose.warnings.some((w) => w.pitfall === "P7")).toBe(false);
+  });
+
   it("P8 — flags a prose apostrophe (French l') as a lossy-escape risk", () => {
     const r = inspectIcu("Vous n'avez aucun message");
     expect(r.warnings.some((w) => w.pitfall === "P8")).toBe(true);
+  });
+
+  it("P8: flags an apostrophe before a brace or an accented letter, but not a proper escape", () => {
+    const hasP8 = (msg: string) => inspectIcu(msg).warnings.some((w) => w.pitfall === "P8");
+    expect(hasP8("Bienvenue dans l'{city}")).toBe(true);
+    expect(hasP8("Vive l'été")).toBe(true);
+    expect(hasP8("Bienvenue dans l''{city}")).toBe(false);
+    expect(hasP8("Write '{name}' here")).toBe(false);
   });
 
   it("P8 — flags a <...>-shaped literal (FormatJS INVALID_TAG, S8)", () => {

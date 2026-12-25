@@ -78,7 +78,7 @@ function looksLikeCopy(s) {
   if (/^https?:\/\//i.test(trimmed)) return false; // URL
   if (/^[./~#?]/.test(trimmed)) return false; // path / fragment / query
   if (/^[A-Z0-9_]+$/.test(trimmed)) return false; // SCREAMING_CONST
-  if (!/[a-z]/i.test(trimmed)) return false; // no letters at all
+  if (!/\p{L}/u.test(trimmed)) return false; // no letters at all, in any script
   const words = trimmed.match(WORD_RE) || [];
   return words.length >= 2; // multi-word — the high-signal case the brain (P9) targets
 }
@@ -107,10 +107,11 @@ function firstHardcodedString(source) {
     }
 
     // (2) User-facing JSX attributes with a literal string value: `placeholder="Search products"`.
-    const attrRe = /([A-Za-z][\w-]*)\s*=\s*"([^"]+)"/g;
+    //     Single quotes count too, but not a single-quoted string of markup: its inner attributes must still be seen.
+    const attrRe = /([A-Za-z][\w-]*)\s*=\s*(?:"([^"]+)"|'([^'<>]+)')/g;
     for (let m = attrRe.exec(line); m !== null; m = attrRe.exec(line)) {
       const attr = (m[1] || "").toLowerCase();
-      const text = (m[2] || "").trim();
+      const text = (m[2] || m[3] || "").trim();
       if (TECHNICAL_ATTRS.has(attr)) continue;
       if (USER_FACING_ATTRS.has(attr) && looksLikeCopy(text)) {
         return { line: i + 1, text, kind: `jsx-attribute:${attr}` };

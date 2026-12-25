@@ -60,7 +60,8 @@ function chunkFile(absPath) {
   };
   const idRe = /\b(P\d+|S\d+|O\d+|JTBD-\d+(?:\.\d+)?)\b/;
   for (const line of lines) {
-    const h = line.match(/^#{1,6}\s+(.*)$/);
+    // The opinions in OPINIONS.md (O1, O2, ...) open with a bold line, not a heading, and are cited by ID too.
+    const h = line.match(/^#{1,6}\s+(.*)$/) ?? line.match(/^\*\*(O\d+\. .*?)(?:\*\*)?$/);
     if (h) {
       flush();
       const heading = h[1].trim();
@@ -75,7 +76,7 @@ function chunkFile(absPath) {
 }
 
 /** Build the BM25 index over every chunk of every brain/*.md. */
-export function buildIndex() {
+export function buildIndex(cacheOptional = false) {
   const files = walkMarkdown(BRAIN_DIR);
   const docs = [];
   for (const f of files) {
@@ -91,14 +92,19 @@ export function buildIndex() {
   const df = Object.create(null);
   for (const d of docs) for (const t of Object.keys(d.tf)) df[t] = (df[t] || 0) + 1;
   const avgdl = N > 0 ? docs.reduce((s, d) => s + d.length, 0) / N : 0;
-  const index = { builtAt: new Date().toISOString(), N, avgdl, df, docs };
-  writeFileSync(INDEX_PATH, JSON.stringify(index));
+  const index = { builtAt: new Date().toISOString(), files: brainFileList(), N, avgdl, df, docs };
+  try {
+    writeFileSync(INDEX_PATH, JSON.stringify(index));
+  } catch (err) {
+    // A search in a read-only install still works from memory; --reindex must report that nothing was saved.
+    if (!cacheOptional) throw err;
+  }
   return index;
 }
 
 /** Newest mtime across brain/*.md — used to decide if the cached index is stale. */
 function newestBrainMtime() {
-  let newest = 0;
+  let newest = statSync(fileURLToPath(import.meta.url)).mtimeMs; // an index cut by an older version of this file is stale
   for (const f of walkMarkdown(BRAIN_DIR)) {
     const m = statSync(f).mtimeMs;
     if (m > newest) newest = m;
@@ -106,19 +112,25 @@ function newestBrainMtime() {
   return newest;
 }
 
-/** Load the cached index, rebuilding if missing or older than the newest brain file. */
+/** The brain files by name: a rename or a delete changes this list but no file's mtime. */
+function brainFileList() {
+  return walkMarkdown(BRAIN_DIR).map((f) => relative(REPO_ROOT, f)).sort();
+}
+
+/** Load the cached index, rebuilding if missing, older than the newest brain file, or built from other files. */
 export function loadIndex() {
   if (existsSync(INDEX_PATH)) {
     const idxMtime = statSync(INDEX_PATH).mtimeMs;
     if (idxMtime >= newestBrainMtime()) {
       try {
-        return JSON.parse(readFileSync(INDEX_PATH, "utf8"));
+        const index = JSON.parse(readFileSync(INDEX_PATH, "utf8"));
+        if (JSON.stringify(index.files) === JSON.stringify(brainFileList())) return index;
       } catch {
         /* fall through to rebuild */
       }
     }
   }
-  return buildIndex();
+  return buildIndex(true);
 }
 
 /**

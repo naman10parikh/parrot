@@ -254,7 +254,11 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { action: "pick", exit: r.code, output: (r.stdout || r.stderr).trim() });
     }
     if (parsed.action === "check") {
-      const dir = typeof parsed.dir === "string" && /^[a-zA-Z0-9_./-]+$/.test(parsed.dir) ? parsed.dir : "eval/fixtures/app";
+      const dir = parsed.dir || "eval/fixtures/app";
+      // Refuse a path we will not run; never swap in the fixture and report its verdict as the caller's.
+      if (typeof dir !== "string" || !/^[a-zA-Z0-9_./-]+$/.test(dir)) {
+        return sendJson(res, 400, { error: "dir not checked: use only letters, digits and _ . / - in the path" });
+      }
       const r = await run("node", ["bin/parrot", "check", "--dir", dir, "--json"]);
       return sendJson(res, 200, { action: "check", dir, exit: r.code, output: (r.stdout || r.stderr).trim() });
     }

@@ -65,7 +65,7 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
 
   // --- plural / selectordinal arguments: {count, plural, one {…} few {…} other {…}} ---
   // Each argument is judged on its OWN branches: a complete plural must not mask an incomplete one beside it.
-  const pluralArgs = pluralArguments(src);
+  const pluralArgs = branchArguments(src, "plural|selectordinal");
   const hasPlural = pluralArgs.length > 0;
   for (const arg of pluralArgs) {
     const authored = new Set<PluralCategory>();
@@ -93,26 +93,19 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
   }
 
   // --- select arguments: {gender, select, male {…} female {…} other {…}} ---
-  const hasSelect = /\{[^{}]*,\s*select\s*,/.test(src);
-  if (hasSelect) {
-    // P7 — a dash in a select value name is invalid ICU (value names are alphanumeric+underscore only).
-    // Catches the classic "map a locale code (`en-GB`) into a select" footgun.
-    const selectBlockRe = /\{[^{}]*,\s*select\s*,([\s\S]*?)\}/g;
-    for (let blk = selectBlockRe.exec(src); blk !== null; blk = selectBlockRe.exec(src)) {
-      const body = blk[1] ?? "";
-      const valueRe = /(?:^|[\s}])([A-Za-z0-9_-]+)\s*\{/g;
-      for (let v = valueRe.exec(body); v !== null; v = valueRe.exec(body)) {
-        const name = v[1] ?? "";
-        if (name.includes("-")) {
-          warnings.push({
-            pitfall: "P7",
-            message:
-              `select value name '${name}' contains a dash — ICU select/value names are ` +
-              `alphanumeric+underscore only; replace '-' with '_' (e.g. en-GB → en_GB) before using a locale ` +
-              `code in a select (P7)`,
-          });
-        }
-      }
+  const selectArgs = branchArguments(src, "select");
+  const hasSelect = selectArgs.length > 0;
+  // P7 — a dash in a select value name is invalid ICU (value names are alphanumeric+underscore only).
+  // Catches the classic "map a locale code (`en-GB`) into a select" footgun, in any branch.
+  for (const name of selectArgs.flatMap((arg) => arg.selectors)) {
+    if (name.includes("-")) {
+      warnings.push({
+        pitfall: "P7",
+        message:
+          `select value name '${name}' contains a dash — ICU select/value names are ` +
+          `alphanumeric+underscore only; replace '-' with '_' (e.g. en-GB → en_GB) before using a locale ` +
+          `code in a select (P7)`,
+      });
     }
   }
 
@@ -120,7 +113,9 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
   // ICU uses a single quote to escape literal braces ('{name}'); a stray apostrophe in prose can accidentally
   // start/end an escape and mangle the message. A `<...>`-shaped substring additionally trips FormatJS's
   // AST round-trip (#6593 INVALID_TAG, S8). We FLAG (not rewrite) — surgical.
-  const hasLoneApostrophe = /[A-Za-z]'[A-Za-z]/.test(src); // l', it's — apostrophe between letters
+  // l'été, it's (between letters), or l'{city} (before a brace, where it really opens an escape). A quoted
+  // single brace ('{') is a deliberate escape.
+  const hasLoneApostrophe = /\p{L}'(?:\p{L}|[{}](?!'))/u.test(src);
   const hasAngleLiteral = /<[^>]+>/.test(src);
   if (hasLoneApostrophe || hasAngleLiteral) {
     const bits: string[] = [];
@@ -135,12 +130,18 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
   return { source: src, pluralCategories, exactSelectors, hasPlural, hasSelect, warnings };
 }
 
-/** List every plural/selectordinal argument with its own branch selectors. A nested argument is its own entry. */
-function pluralArguments(src: string): { type: "cardinal" | "ordinal"; selectors: string[] }[] {
+/**
+ * List every argument of the given kind with its own branch selectors. A nested argument is its own entry.
+ * `type` only has a meaning for the plural kinds.
+ */
+function branchArguments(
+  src: string,
+  kinds: "plural|selectordinal" | "select",
+): { type: "cardinal" | "ordinal"; selectors: string[] }[] {
   // Drop a quoted literal brace (`'{'`) so it cannot unbalance the walk; `''` is a plain apostrophe.
   const text = src.replace(/''|'[{}][^'{}]*'/g, "");
   const args: { type: "cardinal" | "ordinal"; selectors: string[] }[] = [];
-  const argRe = /\{[^{}]*,\s*(plural|selectordinal)\s*,/g;
+  const argRe = new RegExp(`\\{[^{}]*,\\s*(${kinds})\\s*,`, "g");
   for (let m = argRe.exec(text); m !== null; m = argRe.exec(text)) {
     const selectors: string[] = [];
     let depth = 0;
