@@ -17,7 +17,7 @@ graph + Tolgee/Lingo.dev TMS. The library is commoditized; the discipline is the
 - **Deep expertise (cite by ID JTBD-n / S-n / P-n / O-n):** `brain/EXPERTISE-MAP.md`,
   `brain/BATTLE-TESTED-SCENARIOS.md`, `brain/KNOWN-PITFALLS.md`, `brain/OPINIONS.md`,
   `brain/GAPS-AND-DISPUTES.md`, `brain/TOOL-MATRIX.md`
-- **Operating rules:** `CLAUDE.md` (the operating spine) · `identity/SOUL.md` (the persona)
+- **Operating rules:** `AGENTS.md` (the operating spine) · `identity/SOUL.md` (the persona)
 
 ## Patterns & errors
 

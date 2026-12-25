@@ -26,7 +26,8 @@ description: Author and lint ICU MessageFormat messages (plural / selectordinal 
 1. **Resolve the target language's plural categories from CLDR**, not from English. Use native
    `Intl.PluralRules(locale, { type })` (`brain/OPINIONS.md` O9). Polish needs `one/few/many/other`; Arabic
    needs `zero/one/two/few/many/other`; Czech needs 3. Author **a branch for every category the target uses**
-   (`brain/KNOWN-PITFALLS.md` P6). `parrot icu "<msg>" --locale pl` warns on missing categories.
+   (`brain/KNOWN-PITFALLS.md` P6). The MCP tool `parrot_icu` with `locale: "pl"` warns on missing
+   categories; the `parrot icu` command is not built yet.
 2. **Write the full sentence with ICU interpolation — NEVER concatenate fragments** (`brain/OPINIONS.md` O8,
    `brain/KNOWN-PITFALLS.md` P9, `brain/BATTLE-TESTED-SCENARIOS.md` S14). Rewrite
    `t('itemsA') + count + t('itemsB')` into one message:

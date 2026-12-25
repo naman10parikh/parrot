@@ -1,6 +1,6 @@
 # parrot — LEARNINGS (append-only)
 
-Every error → root cause → rule. Auto-compressed when >500 lines (memory-compress.sh).
+Every error → root cause → rule. When this file passes 500 lines, move the oldest entries to `memory/archive/`.
 
 ## 2026-06-30 · A linter's expected non-zero exit must not end the step
 

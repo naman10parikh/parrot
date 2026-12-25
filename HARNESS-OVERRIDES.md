@@ -67,7 +67,7 @@
 - **✅ =** `.claude/settings.json` ≥1 real matcher AND `.claude/hooks/i18n-string-gate.js` (PreToolUse on
   Write / git-commit) that **fires and blocks** on a hardcoded user-facing string outside a `t()`/`<Trans>` call
   in a `.tsx` (the catalog-bypass — P9/O8 spirit) **and** on a write of a non-`${VAR}` literal into `.mcp.json`.
-  A hook that exists but never fired = 🟡, not ✅. The inherited `protect-secrets.js` is **KEPT** alongside it
+  A hook that exists but never fired = 🟡, not ✅. The inherited `protect-secrets.cjs` is **KEPT** alongside it
   (it blocks credential *files*; the new hook blocks hardcoded-string *patterns*). *verify:* run the trigger
   against a planted hardcoded-string fixture → non-zero exit + the cited message; against clean input → exit 0;
   the side effect appears in the hook log.
@@ -150,9 +150,10 @@
   `darwin-check ≥ L1`; `rsi.yml` cron uncommented + guarded-green.
 
 ### Model routing — as checklist
-- **✅ =** `scripts/budget-manager.sh` present (inherited; **no-op per D14** — always Opus max); the RSI workflow +
-  any sub-agent spawn pass an **explicit** model (no bare default); commit trailers name the model. *verify:*
-  `scripts/budget-manager.sh status` runs; `grep -r 'model:' workflows/ src/` shows explicit routing.
+- **✅ =** `.claude/settings.json` sets no model, so chats run on Claude Code's default (always Opus max, D14);
+  parrot's two sub-agents and the RSI workflow name the alias `opus` **explicitly** (no bare default, no model ID);
+  commit trailers name the model. *verify:* `grep -c '"model"' .claude/settings.json` → 0; `grep 'MODEL ='
+  workflows/rsi.workflow.js` shows the alias.
 
 ## Packaging surfaces (dev-tool / meta-employee profile)
 

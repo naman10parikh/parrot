@@ -25,7 +25,8 @@ _Parrot is part of an agent-native play for agent-native systems that can eventu
 
 Parrot is for teams that ship a Next.js app in more than one language. It wires next-intl correctly the first time,
 finds user-facing strings that skip the message catalog, and checks the bugs English never shows: a wrong plural in
-Polish or Arabic, a layout that breaks right to left, and a broken hreflang graph that hides pages from search. It
+Polish or Arabic, a right-to-left page with no text direction set, and a locale code that is not valid for
+hreflang. It does not read your CSS or your hreflang links. It
 carries and checks the strings; it never writes the copy.
 
 <!-- fleet:use:start -->

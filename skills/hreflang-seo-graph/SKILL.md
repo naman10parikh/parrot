@@ -35,13 +35,13 @@ description: Set up locale routing + the hreflang graph correctly — self-refer
 3. **Validate every locale code as BCP-47** (`brain/OPINIONS.md` O14, `brain/KNOWN-PITFALLS.md` P16,
    `brain/BATTLE-TESTED-SCENARIOS.md` S11): lowercase language, uppercase region — `en-GB`, `es-419`, `de-CH`.
    Reject `es-la` (Laos), `me` (Montenegro), `en-uk` (use `en-GB`; `uk` is Ukraine). This is the shared
-   `src/lib/bcp47.ts` validator the `parrot check`/`parrot seo hreflang` legs use. Mind the **three locale-code
+   `src/lib/bcp47.ts` validator `parrot check` and the MCP tool `parrot_hreflang` use. Mind the **three locale-code
    conventions** (BCP-47 hreflang vs ICU-`select`-no-dashes vs the routing lib's slug).
 4. **Build the hreflang set as a graph and CI-check it** (`brain/OPINIONS.md` O14, `brain/KNOWN-PITFALLS.md`
    P17): every node **self-references**, every edge is **bidirectional** (A↔B — non-reciprocal annotations are
    ignored), exactly **one `x-default`**, on **every** localized page (homepage-only doesn't extrapolate),
-   one element per URL. `parrot seo hreflang --json` emits the graph errors; the `parrot check` hreflang leg
-   red-blocks on any.
+   one element per URL. No parrot tool checks these links yet: `parrot check` and
+   `parrot_hreflang` validate locale codes only. Check the links yourself in the rendered HTML of each localized page.
 5. **Detect-to-SUGGEST, never hard-redirect** (`brain/OPINIONS.md` O15, `brain/KNOWN-PITFALLS.md` P18). Offer
    a locale via a banner + cookie; keep **every** locale reachable by URL. A geo-IP/`Accept-Language` 30x
    redirect means Googlebot (US) only ever sees US content and shared links break. Detection (suggest) ≠
@@ -55,7 +55,7 @@ description: Set up locale routing + the hreflang graph correctly — self-refer
 
 - The routing config (shape chosen + why) + the hreflang/canonical emission, with: self-referencing
   canonicals, a reciprocal BCP-47 graph, exactly one `x-default`, a detect-to-suggest banner (not a redirect).
-- A `parrot seo hreflang` / `parrot check` graph report (pass, or the specific graph errors).
+- The `parrot check` result for the locale codes, and your own check of the links (pass, or the specific graph errors).
 - A diff of the library's generated alternates vs the real URLs (proving P19 was checked).
 - A note naming each trap dodged (P15–P19) with its detect signal.
 - **Never** the localized page copy itself — that's content authoring (P29).

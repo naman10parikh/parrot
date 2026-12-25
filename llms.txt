@@ -5,8 +5,8 @@
 parrot is an agent-native, self-improving internationalization (i18n and l10n) employee: the pipes, the grammar
 engine, the routing and the CI correctness gate. It wires next-intl into a Next.js app correctly the first time
 (the four load-bearing files, `proxy.ts` on Next 16, `setRequestLocale` in every static page, `await params`), finds
-user-facing strings that bypass the message catalog, lints ICU MessageFormat, audits right-to-left layouts, checks
-the hreflang graph, and gates i18n correctness in CI. Every correctness claim is tested in a language with many
+user-facing strings that bypass the message catalog, lints ICU MessageFormat, checks that a layout sets its
+text direction, checks that locale codes are valid for hreflang, and gates i18n correctness in CI. Every correctness claim is tested in a language with many
 plural forms (`pl`, `ar`) and a right-to-left language (`ar`, `he`), never in English alone. Powered by Energy. Read
 [AGENTS.md](AGENTS.md) first.
 
@@ -18,7 +18,7 @@ graph. MessageFormat 2 is watch-list only.
 
 Run it: `npx -y -p github:naman10parikh/parrot parrot --help` (the CLI) and
 `npx -y -p github:naman10parikh/parrot parrot-mcp` (the MCP server over stdio: 9 tools and the 6 brain files as
-`parrot://brain/*` resources). CLI commands built today: `init [--lib next-intl|i18next] [--dir <app>]`, `extract
+`parrot://brain/*` resources). CLI commands built today: `init [--lib next-intl] [--dir <app>]`, `extract
 [--dir <app>] [--json]` (hardcoded strings, missing and unused keys), `check [--dir <app>] [--locales en,pl,ar,he]
 [--json]` (key completeness, plurals, right-to-left, formats, hreflang, `setRequestLocale`, the middleware file),
 `brain "<query>"` (BM25 over `brain/`) and `eval [--level 1|2|3]`. `extract` and `check` exit non-zero on a finding.
@@ -30,7 +30,7 @@ needs an account or a key.
 
 - [AGENTS.md](AGENTS.md): the agent-facing contract: the boundary, every CLI command and MCP tool, the twelve jobs, the operating spine.
 - [README.md](README.md): what parrot is, one-step installs for every coding agent, the quick start and the harness grades.
-- [CLAUDE.md](CLAUDE.md): Claude Code specifics: the MCP configs, the two hooks and the sub-agents.
+- [CLAUDE.md](CLAUDE.md): Claude Code specifics: the MCP configs, the three hooks and the sub-agents.
 - [HARNESS-OVERRIDES.md](HARNESS-OVERRIDES.md): the per-component done bar for this i18n employee.
 
 ## Identity

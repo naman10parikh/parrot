@@ -95,13 +95,13 @@ and the MT *legal posture* (=stamp; parrot does ZDR/no-train routing, not the po
   (no Clerk/Stripe/Ticketmaster).
 - `.mcp.json` uses `${VAR}` refs only — no literal secrets.
 - The `i18n-string-gate` hook blocks a hardcoded `.tsx` user-facing string + a literal in `.mcp.json`.
-- Always Opus 4.8 (`claude-opus-4-8[1m]`), max effort; budget system is a no-op (D14).
+- Model and effort: follow "Model routing" in `CLAUDE.md` (the alias `opus`, never a model ID) (D14).
 - Never log a secret or put a token in a URL query string (the observability redaction rule).
 
 ## DSIP / RSI
 
-`dsip.json` (darwin DSIP 0.1; `selection:performance-novelty`, `noSelfGrading:true`, snapback
-`["component","repo"]`, `externalIntelligence.enabled:true`, the 4 i18n `domains`). The deterministic RSI
+`dsip.json` (darwin DSIP 0.1; `selection:performance`, `noSelfGrading:true`, snapback
+`["skill","employee"]`, `externalIntelligence.enabled:true`, the 4 i18n `domains`). The deterministic RSI
 loop (`workflows/rsi.workflow.js --deterministic`, $0/tokenless) re-verifies tool-matrix pins via
-`npm view`, re-checks brain pins, runs the eval pyramid, proposes a diff, gates on the eval, commits only
-on green. The Claude half (brain-file rewrite on a watchlist delta) is deferred to `CLAUDE_CODE_OAUTH_TOKEN`.
+`npm view`, re-checks brain pins, runs the eval pyramid, proposes a diff, gates on the eval, and never
+commits. The Claude half (brain-file rewrite on a watchlist delta) is deferred to `CLAUDE_CODE_OAUTH_TOKEN`.

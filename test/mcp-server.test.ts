@@ -43,6 +43,14 @@ describe("parrot MCP server — tools/list (the §4 tool surface)", () => {
     // Every tool declares an input schema (agent-consumability / Contract level).
     for (const t of parrotTools) expect(t.inputSchema).toBeTruthy();
   });
+
+  it("the rtl and hreflang descriptions say what they do not check", async () => {
+    const [resp] = await rpc("tools/list");
+    const tools = (resp?.result as { tools: { name: string; description: string }[] }).tools;
+    const text = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
+    expect(text("parrot_rtl_audit")).toMatch(/does not read CSS/);
+    expect(text("parrot_hreflang")).toMatch(/does not check the hreflang links/);
+  });
 });
 
 describe("parrot MCP server — tools/call round-trips", () => {

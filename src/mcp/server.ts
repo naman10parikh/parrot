@@ -143,8 +143,8 @@ const TOOLS = [
   {
     name: "parrot_rtl_audit",
     description:
-      "RTL-as-coverage audit (S7/P11-P13): checks the app's RTL locales declare dir + flags the Latin-default CSS " +
-      "that breaks Arabic. Reuses the check RTL leg. Returns { pass, issues[] }.",
+      "Checks that a layout sets dir when the app has an RTL locale (S7/P11). It does not read CSS, icons or bidi runs, " +
+      "so audit those yourself. Reuses the check RTL leg. Returns { pass, issues[] }.",
     inputSchema: {
       type: "object",
       properties: { dir: { type: "string", description: "target app directory" } },
@@ -154,8 +154,8 @@ const TOOLS = [
   {
     name: "parrot_hreflang",
     description:
-      "Validate the hreflang graph: every locale code is valid BCP-47 (rejects es-la/me/en-uk — S11), self-ref + " +
-      "reciprocal + one x-default (S10). Reuses the check hreflang leg. Returns { pass, graphErrors[] }.",
+      "Checks that every locale code is valid BCP-47 for hreflang (rejects es-la/me/en-uk, S11). It does not check the " +
+      "hreflang links: self-ref, reciprocal or x-default. Reuses the check hreflang leg. Returns { pass, graphErrors[] }.",
     inputSchema: {
       type: "object",
       properties: {
