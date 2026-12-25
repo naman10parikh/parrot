@@ -8,7 +8,7 @@
 // ID (P-n / S-n / O-n / JTBD-n) + its source file — not a whole-document blob. Pure Node, zero deps
 // (Simplicity First). The index is rebuilt on demand if missing/stale, and cached at brain/.brain-index.json.
 
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, realpathSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -82,13 +82,13 @@ export function buildIndex() {
     for (const c of chunkFile(f)) {
       const tokens = tokenize(c.text);
       if (tokens.length === 0) continue;
-      const tf = {};
+      const tf = Object.create(null); // no prototype: the word "constructor" must count from 0
       for (const t of tokens) tf[t] = (tf[t] || 0) + 1;
       docs.push({ file: c.file, heading: c.heading, entryId: c.entryId, length: tokens.length, tf, text: c.text });
     }
   }
   const N = docs.length;
-  const df = {};
+  const df = Object.create(null);
   for (const d of docs) for (const t of Object.keys(d.tf)) df[t] = (df[t] || 0) + 1;
   const avgdl = N > 0 ? docs.reduce((s, d) => s + d.length, 0) / N : 0;
   const index = { builtAt: new Date().toISOString(), N, avgdl, df, docs };
@@ -135,7 +135,7 @@ export function searchBrain(query, limit = 5) {
   for (const d of docs) {
     let score = 0;
     for (const t of qTerms) {
-      const f = d.tf[t];
+      const f = Object.hasOwn(d.tf, t) ? d.tf[t] : 0; // own keys only: a cached index has a prototype
       if (!f) continue;
       const n = df[t] || 0;
       const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
@@ -214,6 +214,11 @@ function mainCli(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real paths: a space or a symlink in the repo path makes the raw argv[1] differ from import.meta.url.
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   process.exit(mainCli(process.argv));
 }

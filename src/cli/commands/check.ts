@@ -34,6 +34,15 @@ export interface CheckResult {
 
 const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "ps", "dv", "yi"]);
 
+/** The tag `Intl` accepts for a locale code (`pt_BR` → `pt-BR`), or undefined if it would throw a RangeError. */
+function intlLocale(loc: string): string | undefined {
+  try {
+    return Intl.getCanonicalLocales(loc.replace(/_/g, "-"))[0];
+  } catch {
+    return undefined; // not a language tag at all — the hreflang leg below reports it as a failure
+  }
+}
+
 /** Common next-intl / i18n message-catalog locations, in priority order. */
 const MESSAGE_DIR_CANDIDATES = ["messages", "src/messages", "locales", "src/locales", "i18n", "src/i18n", "app/i18n"];
 
@@ -119,7 +128,6 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
 
   // --- leg: key-completeness (S15/O22 — a missing key ships the fallback/ID, silently) ---
   for (const loc of locales) {
-    if (loc === baseline) continue;
     const cat = catalogs.get(loc);
     if (!cat) {
       failures.push({
@@ -130,6 +138,7 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
       });
       continue;
     }
+    if (loc === baseline) continue; // the baseline must exist (above), but is not compared with itself
     const missing = baselineKeys.filter((k) => !(k in cat));
     if (missing.length > 0) {
       failures.push({
@@ -148,7 +157,7 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
     if (!cat) continue;
     for (const [key, value] of Object.entries(cat)) {
       if (!/,\s*(?:plural|selectordinal)\s*,/.test(value)) continue;
-      const insp = inspectIcu(value, loc);
+      const insp = inspectIcu(value, intlLocale(loc));
       const p6 = insp.warnings.find((w) => w.pitfall === "P6");
       if (p6) {
         failures.push({

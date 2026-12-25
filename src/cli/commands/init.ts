@@ -189,6 +189,14 @@ export function runInit(appDir: string, lib: I18nLib, locales: string[], default
   const written: string[] = [];
   const skipped: string[] = [];
 
+  // A default locale outside `locales` has no catalog and 404s in the generated layout. Refuse before writing.
+  if (!locales.includes(defaultLocale)) {
+    throw new Error(
+      `default locale '${defaultLocale}' is not in the locales [${locales.join(", ")}]; ` +
+        "add it to the locales or choose a default locale from the list.",
+    );
+  }
+
   mkdirSync(appDir, { recursive: true });
   const nextMajor = detectNextMajor(appDir);
   // Version-detected routing file: proxy.ts on Next 16+, middleware.ts before. Unknown → assume current (16).

@@ -65,6 +65,9 @@ function referencedKeys(appDir: string): Set<string> {
 }
 
 export function runExtract(appDir: string): ExtractResult {
+  // A mistyped path must not read as "no hardcoded strings" (`check` fails on it too).
+  if (!existsSync(appDir)) throw new Error(`app directory does not exist: ${appDir}`);
+
   const hardcoded: HardcodedFinding[] = [];
   for (const file of walkFiles(appDir, [".tsx", ".jsx"])) {
     let src: string;

@@ -26,7 +26,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -92,6 +92,13 @@ function refreshToolMatrixVersions(plantStale) {
   return rows;
 }
 
+/** Does the brain still claim this pin? A major pin ("26") must be the `^26` that follows the package name on a
+ *  line: the bare digits also match dates and sizes. An exact pin is specific enough to look up as it is. */
+function pinInBrain(text, { pkg, pin }) {
+  if (!/^\d+$/.test(pin)) return text.includes(pin);
+  return text.split("\n").some((line) => line.split(pkg).slice(1).some((after) => after.match(/\^(\d+)/)?.[1] === pin));
+}
+
 /** Step 2 — confirm each pin string still appears in brain/TOOL-MATRIX.md (brain-pin-integrity domain). */
 function reVerifyBrainPins() {
   const file = join(REPO_ROOT, "brain", "TOOL-MATRIX.md");
@@ -101,7 +108,7 @@ function reVerifyBrainPins() {
   } catch {
     return TRACKED.map((t) => ({ pkg: t.pkg, pin: t.pin, presentInBrain: null }));
   }
-  return TRACKED.map((t) => ({ pkg: t.pkg, pin: t.pin, presentInBrain: text.includes(t.pin) }));
+  return TRACKED.map((t) => ({ pkg: t.pkg, pin: t.pin, presentInBrain: pinInBrain(text, t) }));
 }
 
 /** Step 3 — run the eval pyramid L1 (E1's `parrot eval`). Skipped-as-pending if the command/eval isn't built. */
@@ -224,6 +231,7 @@ function main(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real paths: a space or a symlink in the path makes the raw URL and argv[1] differ, and the run would be skipped.
+if (existsSync(process.argv[1] ?? "") && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(main(process.argv));
 }
