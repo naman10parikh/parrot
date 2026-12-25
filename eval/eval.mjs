@@ -26,7 +26,7 @@
  * speculative. L3 is a stub-until-token by chairman decision, not an unfinished feature.
  */
 
-import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -379,7 +379,13 @@ async function main(argv) {
   return report(out);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real paths: a space or a symlink in the repo path makes the raw argv[1] differ from import.meta.url,
+// and the gate would then exit 0 without running.
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   main(process.argv).then((code) => process.exit(code)).catch((e) => {
     process.stderr.write(`parrot eval: ${e instanceof Error ? e.message : String(e)}\n`);
     process.exit(1);

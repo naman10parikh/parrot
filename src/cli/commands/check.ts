@@ -81,7 +81,7 @@ function detectNextMajor(appDir: string): number | null {
 /**
  * Run the correctness gate. `requestedLocales` is the `--locales` list (e.g. ["en","pl","ar"]); if empty we
  * use whatever locales the catalog defines. The baseline for key-completeness is `en` if present, else the
- * first locale.
+ * first locale, or a regional English (`en-US`) that has more keys than it.
  */
 export function runCheck(appDir: string, requestedLocales: string[]): CheckResult {
   const failures: CheckFailure[] = [];
@@ -123,10 +123,28 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   }
 
   const locales = requestedLocales.length > 0 ? requestedLocales : [...catalogs.keys()].sort();
-  const baseline = catalogs.has("en") ? "en" : locales[0];
+  const keyCount = (l: string) => Object.keys(catalogs.get(l) ?? {}).length;
+  // The sort is stable, so on a tie the first locale stays the baseline.
+  const baseline = catalogs.has("en")
+    ? "en"
+    : locales.filter((l, i) => i === 0 || /^en[-_]/i.test(l)).sort((a, b) => keyCount(b) - keyCount(a))[0];
   const baselineKeys = baseline ? Object.keys(catalogs.get(baseline) ?? {}) : [];
 
   // --- leg: key-completeness (S15/O22 — a missing key ships the fallback/ID, silently) ---
+  // An emptied baseline would make every comparison below pass.
+  if (
+    baseline &&
+    catalogs.has(baseline) &&
+    baselineKeys.length === 0 &&
+    locales.some((l) => Object.keys(catalogs.get(l) ?? {}).length > 0)
+  ) {
+    failures.push({
+      check: "key-completeness",
+      locale: baseline,
+      detail: `the baseline catalog '${baseline}' has no messages, but other locales do`,
+      source: "O22",
+    });
+  }
   for (const loc of locales) {
     const cat = catalogs.get(loc);
     if (!cat) {
@@ -177,7 +195,7 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   // --- leg: RTL (S7/P11 — `dir` must be set for RTL locales; an RTL locale with no dir is broken) ---
   const rtlRequested = locales.filter((l) => RTL_LANGS.has(l.split("-")[0] ?? l));
   if (rtlRequested.length > 0) {
-    const layoutFiles = walkFiles(appDir, [".tsx", ".jsx"]).filter((f) => /layout\.(tsx|jsx)$/.test(f));
+    const layoutFiles = walkFiles(appDir, [".tsx", ".jsx", ".js"]).filter((f) => /layout\.(tsx|jsx)$|[\\/]layout\.js$/.test(f));
     // Scan layout source for a `dir=` assignment on <html> (dir="rtl" or dir={getLangDir(locale)} etc.).
     let dirSet = false;
     for (const f of layoutFiles) {
@@ -222,7 +240,7 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   // --- leg: setRequestLocale presence (S1/P1 — every static page/layout under app/[locale] must call it) ---
   const localeRouteRoot = ["app/[locale]", "src/app/[locale]"].map((p) => join(appDir, p)).find(existsSync);
   if (localeRouteRoot) {
-    const pageFiles = walkFiles(localeRouteRoot, [".tsx", ".jsx"]).filter((f) => /(page|layout)\.(tsx|jsx)$/.test(f));
+    const pageFiles = walkFiles(localeRouteRoot, [".tsx", ".jsx", ".js"]).filter((f) => /(page|layout)\.(tsx|jsx)$|[\\/](page|layout)\.js$/.test(f));
     const offenders: string[] = [];
     for (const f of pageFiles) {
       try {
@@ -244,8 +262,8 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   // --- leg: Next-version-correct middleware (S2/P2 — proxy.ts on Next 16, middleware.ts before) ---
   const nextMajor = detectNextMajor(appDir);
   if (nextMajor !== null) {
-    const hasMiddleware = ["middleware.ts", "src/middleware.ts"].some((p) => existsSync(join(appDir, p)));
-    const hasProxy = ["proxy.ts", "src/proxy.ts"].some((p) => existsSync(join(appDir, p)));
+    const hasMiddleware = ["middleware.ts", "src/middleware.ts", "middleware.js", "src/middleware.js"].some((p) => existsSync(join(appDir, p)));
+    const hasProxy = ["proxy.ts", "src/proxy.ts", "proxy.js", "src/proxy.js"].some((p) => existsSync(join(appDir, p)));
     if (nextMajor >= 16 && hasMiddleware && !hasProxy) {
       failures.push({
         check: "middleware",

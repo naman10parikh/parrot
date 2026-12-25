@@ -23,6 +23,12 @@ describe("plural resolver (S3/P6/O9)", () => {
     expect(ar).toContain("many");
   });
 
+  it("Irish requires many, which it uses only for counts 7 to 10", () => {
+    expect(categoryFor("ga", 7)).toBe("many");
+    expect(requiredCategoriesFor("ga")).toEqual(["one", "two", "few", "many", "other"]);
+    expect(pluralGap(new Set<PluralCategory>(["one", "two", "few", "other"]), "ga").missing).toEqual(["many"]);
+  });
+
   it("flags a pl catalog authored as {one, other} as missing [few, many]", () => {
     const authored = new Set<PluralCategory>(["one", "other"]);
     const gap = pluralGap(authored, "pl");

@@ -22,7 +22,8 @@ const CATEGORY_ORDER: readonly PluralCategory[] = ["zero", "one", "two", "few", 
  */
 export function requiredCategoriesFor(locale: string, type: "cardinal" | "ordinal" = "cardinal"): PluralCategory[] {
   const pr = new Intl.PluralRules(locale, { type });
-  const probe = [0, 1, 2, 3, 4, 5, 6, 11, 12, 21, 22, 100, 101, 102, 1000, 1000000];
+  // 7 is needed for Irish cardinals (`many` is 7 to 10) and Macedonian ordinals (`many` is 7 and 8).
+  const probe = [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 21, 22, 100, 101, 102, 1000, 1000000];
   const seen = new Set<PluralCategory>(["other"]); // `other` is the mandatory fallback in every locale
   for (const n of probe) {
     seen.add(pr.select(n) as PluralCategory);

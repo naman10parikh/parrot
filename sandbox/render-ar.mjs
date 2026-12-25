@@ -61,11 +61,12 @@ function icuPluralBranches(message) {
 function layoutRendersRtlForAr() {
   const layoutPath = join(FIXTURE, "src", "app", "[locale]", "layout.tsx");
   if (!existsSync(layoutPath)) return { ok: false, detail: "layout.tsx absent (run `parrot init` on the fixture first)" };
-  const src = readFileSync(layoutPath, "utf8");
+  // Comments are dropped first: the generated layout has a comment that contains <html dir="rtl">.
+  const src = readFileSync(layoutPath, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   // The generated layout declares an RTL_LOCALES set and assigns dir = RTL set has(locale) ? "rtl" : "ltr",
   // then renders <html ... dir={dir}>. We confirm that logic resolves "rtl" for `ar`.
   const hasRtlSet = /RTL_LOCALES/.test(src) && /["']ar["']/.test(src);
-  const assignsDir = /dir\s*=\s*[^;]*\?\s*["']rtl["']\s*:\s*["']ltr["']/.test(src) || /dir\s*=\s*\{?\s*dir\b/.test(src);
+  const assignsDir = /dir\s*=\s*[^;]*\?\s*["']rtl["']\s*:\s*["']ltr["']/.test(src);
   const rendersHtmlDir = /<html[^>]*\bdir\s*=/.test(src);
   const ok = hasRtlSet && assignsDir && rendersHtmlDir;
   return { ok, detail: ok ? "" : `RTL_LOCALES+ar=${hasRtlSet} dir-assign=${assignsDir} html-dir=${rendersHtmlDir}` };

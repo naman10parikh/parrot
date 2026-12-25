@@ -207,6 +207,16 @@ const TOOLS = [
 
 // ---- tool handlers (thin adapters over the B2/B3 impls; HARD: no secret in any return) ----
 
+/** Whether a `{` is never closed. Quoted literals (`'{'`) and a stray top-level `}` are plain text in ICU. */
+function hasUnclosedBrace(message: string): boolean {
+  let depth = 0;
+  for (const ch of message.replace(/''/g, "").replace(/'[{}#<>][^']*'?/g, "")) {
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+  }
+  return depth > 0;
+}
+
 /** Dynamic-import the A4 brain index (the zero-dep .mjs), the one source of truth for brain search. */
 async function brainSearch(query: string, limit: number): Promise<unknown> {
   const modPath = join(repoRoot(), "scripts", "brain-search.mjs");
@@ -269,15 +279,19 @@ function pickLibrary(frameworks: string, bundleParamount: boolean): unknown {
 }
 
 /**
- * One leg of the gate, plus the failures that stopped that leg from seeing the app: a missing folder, or a
- * catalog that could not be read when the locales come from the catalogs. Dropping those would report a false pass.
+ * One leg of the gate, plus the failures that stopped that leg from seeing the app: a missing folder, or, when
+ * the locales come from the catalogs, a catalog that could not be read or no catalog at all (source JTBD-10).
+ * Dropping those would report a false pass.
  */
 function legFailures(args: Record<string, unknown>, leg: CheckFailure["check"]): CheckFailure[] {
   const dir = reqString(args, "dir");
   const requested = asLocales(args["locales"]);
   const missingDir = !existsSync(dir);
   return runCheck(dir, requested).failures.filter(
-    (f) => missingDir || f.check === leg || (requested.length === 0 && f.check === "format"),
+    (f) =>
+      missingDir ||
+      f.check === leg ||
+      (requested.length === 0 && (f.check === "format" || f.source === "JTBD-10")),
   );
 }
 
@@ -312,15 +326,19 @@ const TOOL_HANDLERS: Readonly<Record<string, RpcHandler>> = {
     const locale = typeof args["locale"] === "string" ? (args["locale"] as string) : undefined;
     const insp = inspectIcu(message, locale);
     const missingPluralCategories = insp.warnings.filter((w) => w.pitfall === "P6").map((w) => w.message);
+    const warnings: { pitfall: string; message: string }[] = [...insp.warnings];
+    if (hasUnclosedBrace(message)) {
+      warnings.push({ pitfall: "syntax", message: "a `{` is never closed, so the message cannot be parsed" });
+    }
     const out = {
-      valid: insp.warnings.length === 0,
+      valid: warnings.length === 0,
       hasPlural: insp.hasPlural,
       hasSelect: insp.hasSelect,
       pluralCategories: [...insp.pluralCategories],
-      warnings: insp.warnings,
+      warnings,
       missingPluralCategories,
     };
-    return textResult(out, insp.warnings.length > 0);
+    return textResult(out, warnings.length > 0);
   },
   parrot_rtl_audit: (args) => {
     // RTL is a leg of the full correctness gate; surface just the rtl failures (S7/P11). Reuse, don't re-impl.

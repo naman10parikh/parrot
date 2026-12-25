@@ -10,13 +10,12 @@ const IGNORE_DIRS = new Set([
   "node_modules",
   ".git",
   ".next",
-  "dist",
-  "build",
-  "out",
-  "coverage",
   ".turbo",
   ".vercel",
 ]);
+
+/** Build output only when it sits beside a package.json. Deeper down it is a real folder (`/en/coverage`). */
+const OUTPUT_DIRS = new Set(["dist", "build", "out", "coverage"]);
 
 /** Recursively list files under `root` whose extension is in `exts` (e.g. [".tsx", ".jsx"]). */
 export function walkFiles(root: string, exts?: readonly string[]): string[] {
@@ -32,10 +31,11 @@ export function walkFiles(root: string, exts?: readonly string[]): string[] {
     } catch {
       continue; // unreadable dir — skip, don't crash the gate
     }
+    const isPackageRoot = entries.some((e) => e.name === "package.json");
     for (const e of entries) {
       const full = join(dir, e.name);
       if (e.isDirectory()) {
-        if (!IGNORE_DIRS.has(e.name)) stack.push(full);
+        if (!IGNORE_DIRS.has(e.name) && !(isPackageRoot && OUTPUT_DIRS.has(e.name))) stack.push(full);
       } else if (e.isFile()) {
         if (!exts || exts.includes(extname(e.name))) out.push(full);
       }
