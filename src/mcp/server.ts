@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { serveStdio, type RpcHandler } from "./jsonrpc.js";
 import { runInit, type I18nLib } from "../cli/commands/init.js";
 import { runExtract } from "../cli/commands/extract.js";
-import { runCheck } from "../cli/commands/check.js";
+import { runCheck, type CheckFailure } from "../cli/commands/check.js";
 import { inspectIcu } from "../lib/icu-parse.js";
 import { validateBcp47 } from "../lib/bcp47.js";
 
@@ -94,7 +94,7 @@ const TOOLS = [
         dir: { type: "string", description: "target app directory" },
         lib: { type: "string", enum: ["next-intl", "i18next"], description: "runtime library (default next-intl)" },
         locales: { type: "array", items: { type: "string" }, description: "locales to seed (default en,pl,ar)" },
-        defaultLocale: { type: "string", description: "default locale (default en)" },
+        defaultLocale: { type: "string", description: "default locale, one of locales (default en, or the first locale when en is not listed)" },
       },
       required: ["dir"],
     },
@@ -268,17 +268,38 @@ function pickLibrary(frameworks: string, bundleParamount: boolean): unknown {
   };
 }
 
+/**
+ * One leg of the gate, plus the failures that stopped that leg from seeing the app: a missing folder, or a
+ * catalog that could not be read when the locales come from the catalogs. Dropping those would report a false pass.
+ */
+function legFailures(args: Record<string, unknown>, leg: CheckFailure["check"]): CheckFailure[] {
+  const dir = reqString(args, "dir");
+  const requested = asLocales(args["locales"]);
+  const missingDir = !existsSync(dir);
+  return runCheck(dir, requested).failures.filter(
+    (f) => missingDir || f.check === leg || (requested.length === 0 && f.check === "format"),
+  );
+}
+
 const TOOL_HANDLERS: Readonly<Record<string, RpcHandler>> = {
   parrot_init: (args) => {
     const dir = reqString(args, "dir");
     const lib = optString(args, "lib", "next-intl") as I18nLib;
-    const locales = asLocales(args["locales"]);
-    const defaultLocale = optString(args, "defaultLocale", "en");
-    const result = runInit(dir, lib, locales.length ? locales : ["en", "pl", "ar"], defaultLocale);
+    const asked = asLocales(args["locales"]);
+    const locales = asked.length ? asked : ["en", "pl", "ar"];
+    // The default must be one of the locales, or the generated app has no catalog for it and answers 404.
+    const defaultLocale = optString(args, "defaultLocale", locales.includes("en") ? "en" : (locales[0] ?? "en"));
+    if (!locales.includes(defaultLocale)) {
+      throw new Error(`defaultLocale '${defaultLocale}' is not in locales [${locales.join(", ")}]`);
+    }
+    const result = runInit(dir, lib, locales, defaultLocale);
     return textResult(result);
   },
   parrot_extract: (args) => {
-    const result = runExtract(reqString(args, "dir"));
+    const appDir = reqString(args, "dir");
+    // A missing folder has nothing to scan, which must not read as "no hardcoded strings".
+    if (!existsSync(appDir)) throw new Error(`app directory does not exist: ${appDir}`);
+    const result = runExtract(appDir);
     // extract returns no secret — hardcoded[] are source literals, key lists are catalog keys.
     return textResult(result, result.hardcoded.length > 0);
   },
@@ -303,14 +324,12 @@ const TOOL_HANDLERS: Readonly<Record<string, RpcHandler>> = {
   },
   parrot_rtl_audit: (args) => {
     // RTL is a leg of the full correctness gate; surface just the rtl failures (S7/P11). Reuse, don't re-impl.
-    const result = runCheck(reqString(args, "dir"), asLocales(args["locales"]));
-    const issues = result.failures.filter((f) => f.check === "rtl");
+    const issues = legFailures(args, "rtl");
     return textResult({ pass: issues.length === 0, issues, note: "RTL is a coverage problem (O11) — pair with a rendered /ar/ screenshot in CI." }, issues.length > 0);
   },
   parrot_hreflang: (args) => {
     // hreflang BCP-47 validity is a leg of the gate; surface the hreflang failures (S10/S11). Reuse.
-    const result = runCheck(reqString(args, "dir"), asLocales(args["locales"]));
-    const graphErrors = result.failures.filter((f) => f.check === "hreflang");
+    const graphErrors = legFailures(args, "hreflang");
     return textResult({ pass: graphErrors.length === 0, graphErrors, note: "Treat hreflang as a graph: self-ref + reciprocal + one x-default + valid BCP-47 (O14)." }, graphErrors.length > 0);
   },
   parrot_pick: (args) => {

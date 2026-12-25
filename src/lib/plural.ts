@@ -20,8 +20,8 @@ const CATEGORY_ORDER: readonly PluralCategory[] = ["zero", "one", "two", "few", 
  * which is enough to surface every category every common locale uses (e.g. `pl` → one/few/many/other;
  * `ar` → zero/one/two/few/many/other; `ja` → other only). `other` is always required.
  */
-export function requiredCategoriesFor(locale: string): PluralCategory[] {
-  const pr = new Intl.PluralRules(locale);
+export function requiredCategoriesFor(locale: string, type: "cardinal" | "ordinal" = "cardinal"): PluralCategory[] {
+  const pr = new Intl.PluralRules(locale, { type });
   const probe = [0, 1, 2, 3, 4, 5, 6, 11, 12, 21, 22, 100, 101, 102, 1000, 1000000];
   const seen = new Set<PluralCategory>(["other"]); // `other` is the mandatory fallback in every locale
   for (const n of probe) {
@@ -52,8 +52,12 @@ export interface PluralGap {
  * the exact silent-bug S3/P6 describes. Explicit `=N` exact-value branches are NOT plural categories and are
  * passed separately so they don't mask a missing category.
  */
-export function pluralGap(authored: ReadonlySet<PluralCategory>, locale: string): PluralGap {
-  const required = requiredCategoriesFor(locale);
+export function pluralGap(
+  authored: ReadonlySet<PluralCategory>,
+  locale: string,
+  type: "cardinal" | "ordinal" = "cardinal",
+): PluralGap {
+  const required = requiredCategoriesFor(locale, type);
   const missing = required.filter((c) => !authored.has(c));
   const extra = [...authored].filter((c) => !required.includes(c));
   return {

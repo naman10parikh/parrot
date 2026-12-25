@@ -47,25 +47,39 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
   const src = source ?? "";
   const warnings: IcuWarning[] = [];
 
+  // `Intl` throws on a malformed tag (`pt_BR`). Report it as a P6 finding so the caller still gets a verdict.
+  if (locale && /,\s*(?:plural|selectordinal)\s*,/.test(src)) {
+    try {
+      Intl.getCanonicalLocales(locale);
+    } catch {
+      warnings.push({
+        pitfall: "P6",
+        message: `cannot check plural categories: '${locale}' is not a valid locale tag (use '-', not '_', e.g. pt-BR) (P6/S3)`,
+      });
+      locale = undefined;
+    }
+  }
+
   const pluralCategories = new Set<PluralCategory>();
   const exactSelectors: number[] = [];
 
   // --- plural / selectordinal arguments: {count, plural, one {…} few {…} other {…}} ---
-  // Match the category keyword tokens that introduce a sub-message ( `keyword {` ), plus `=N {` exacts.
-  const hasPlural = /\{[^{}]*,\s*(?:plural|selectordinal)\s*,/.test(src);
-  if (hasPlural) {
-    // Category keywords appearing immediately before a `{` are the authored categories.
-    const catRe = /(?:^|[\s}])(zero|one|two|few|many|other)\s*\{/g;
-    for (let m = catRe.exec(src); m !== null; m = catRe.exec(src)) {
-      pluralCategories.add(m[1] as PluralCategory);
-    }
-    const exactRe = /(?:^|[\s}])=(\d+)\s*\{/g;
-    for (let m = exactRe.exec(src); m !== null; m = exactRe.exec(src)) {
-      exactSelectors.push(Number(m[1]));
+  // Each argument is judged on its OWN branches: a complete plural must not mask an incomplete one beside it.
+  const pluralArgs = pluralArguments(src);
+  const hasPlural = pluralArgs.length > 0;
+  for (const arg of pluralArgs) {
+    const authored = new Set<PluralCategory>();
+    for (const selector of arg.selectors) {
+      if (isPluralCategory(selector)) {
+        authored.add(selector);
+        pluralCategories.add(selector);
+      } else if (/^=\d+$/.test(selector)) {
+        exactSelectors.push(Number(selector.slice(1)));
+      }
     }
     // P6 — missing categories for the target locale (the silent Polish/Arabic plural bug).
     if (locale) {
-      const gap = pluralGap(pluralCategories, locale);
+      const gap = pluralGap(authored, locale, arg.type);
       if (!gap.complete) {
         warnings.push({
           pitfall: "P6",
@@ -119,6 +133,34 @@ export function inspectIcu(source: string, locale?: string): IcuInspection {
   }
 
   return { source: src, pluralCategories, exactSelectors, hasPlural, hasSelect, warnings };
+}
+
+/** List every plural/selectordinal argument with its own branch selectors. A nested argument is its own entry. */
+function pluralArguments(src: string): { type: "cardinal" | "ordinal"; selectors: string[] }[] {
+  // Drop a quoted literal brace (`'{'`) so it cannot unbalance the walk; `''` is a plain apostrophe.
+  const text = src.replace(/''|'[{}][^'{}]*'/g, "");
+  const args: { type: "cardinal" | "ordinal"; selectors: string[] }[] = [];
+  const argRe = /\{[^{}]*,\s*(plural|selectordinal)\s*,/g;
+  for (let m = argRe.exec(text); m !== null; m = argRe.exec(text)) {
+    const selectors: string[] = [];
+    let depth = 0;
+    let token = "";
+    for (let i = argRe.lastIndex; i < text.length && depth >= 0; i++) {
+      const ch = text.charAt(i);
+      if (ch === "{") {
+        // The last word before a top-level `{` is the selector (skips `offset:1`).
+        if (depth === 0) selectors.push(token.trim().split(/\s+/).pop() ?? "");
+        depth++;
+        token = "";
+      } else if (ch === "}") {
+        depth--;
+      } else if (depth === 0) {
+        token += ch;
+      }
+    }
+    args.push({ type: m[1] === "selectordinal" ? "ordinal" : "cardinal", selectors });
+  }
+  return args;
 }
 
 /** Whether a string token is a recognized CLDR plural category keyword. */
