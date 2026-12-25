@@ -60,7 +60,7 @@ node sandbox/render-ar.mjs --mode live    # boots `next dev`, GETs /ar/, asserts
    (`pass:false` + `{check:"plural",locale:"pl"}` — S3/P6),
 5. runs the `/ar/` render proof INSIDE the VM asserting `<html dir="rtl">` + a distinct Arabic plural
    (O11/O23), then **tears the sandbox down**,
-6. appends a `{verb:"sandbox-boot",mode,sandboxId,coldStartMs,pass,plPluralGapCaught,arRenderOk,invariantHeld}`
+6. appends a `{verb:"sandbox-boot",cmd,outcome,duration_ms,mode,sandboxId,coldStartMs,pass,plPluralGapCaught,arRenderOk,invariantHeld}`
    row to `logs/runs.jsonl`.
 
 When `E2B_API_KEY` is **absent**, it runs the SAME two proofs on the host (`mode:"local-$0-fallback"`,
