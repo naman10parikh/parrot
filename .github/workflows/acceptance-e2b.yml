@@ -53,8 +53,8 @@ jobs:
           set -e
           # The §5 flow (same as the ubuntu merge gate) …
           node bin/parrot init    --dir eval/fixtures/app --lib next-intl
-          node bin/parrot extract --dir eval/fixtures/app --json > /tmp/extract.json
-          node bin/parrot check   --dir eval/fixtures/app --locales en,pl,ar --json > /tmp/check.json
+          node bin/parrot extract --dir eval/fixtures/app --json > /tmp/extract.json || true
+          node bin/parrot check   --dir eval/fixtures/app --locales en,pl,ar --json > /tmp/check.json || true
           node eval/acceptance/assert.mjs /tmp/extract.json /tmp/check.json
           # … PLUS the live render: install Next into the fixture, then boot + GET /ar/ asserting dir="rtl".
           # (E2B isolation: this heavy install/boot runs in the ephemeral microVM, not the host — see

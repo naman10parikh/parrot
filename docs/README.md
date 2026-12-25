@@ -1,6 +1,6 @@
 # How Parrot works
 
-Parrot is for teams that ship a Next.js app in more than one language. It wires next-intl, a translation library for Next.js, correctly the first time. It finds user-facing strings that skip the message catalog, the file of translated messages per language. It also checks the bugs English never shows: a wrong plural in Polish or Arabic, a right-to-left layout and a broken hreflang graph. Hreflang tags tell search engines which page serves which language. Parrot carries and checks the strings. It never writes the copy.
+Parrot is for teams that ship a Next.js app in more than one language. It wires next-intl, a translation library for Next.js, correctly the first time. It finds user-facing strings that skip the message catalog, the file of translated messages per language. It also checks the bugs English never shows: a wrong plural in Polish or Arabic, a right-to-left page with no text direction set, and a locale code that is not valid for hreflang. Hreflang tags tell search engines which page serves which language. Parrot does not read the tags themselves, or your CSS. Parrot carries and checks the strings. It never writes the copy.
 
 ## The parts
 
@@ -46,7 +46,7 @@ The main flow is the acceptance path in [.github/workflows/acceptance.yml](../.g
 3. The generated layout calls `setRequestLocale` after `await params` and sets `<html lang dir>`. Init never overwrites a file that exists.
 4. `parrot extract --dir ./app` runs [src/cli/commands/extract.ts](../src/cli/commands/extract.ts). It walks the source files and reports hardcoded strings, keys used but missing, and keys defined but unused. It exits 1 if it finds a hardcoded string.
 5. `parrot check --dir ./app --locales en,pl,ar` runs [src/cli/commands/check.ts](../src/cli/commands/check.ts). It finds the message catalog and compares the keys across languages.
-6. Check confirms each plural message covers every form the language needs, such as four in Polish. It also checks right-to-left markup, formats, hreflang codes, `setRequestLocale` and the middleware file name.
+6. Check confirms each plural message covers every form the language needs, such as four in Polish. It also checks that a layout sets the text direction, that each catalog is valid JSON, hreflang codes, `setRequestLocale` and the middleware file name.
 7. Check prints each failure with the brain entry it defends, or JSON with `--json`. It exits 1 on any failure, so it works as a CI gate.
 8. Each command adds one line to the run log. The logger strips query strings and fragments from URLs first.
 
@@ -80,6 +80,16 @@ pnpm eval                          # structural checks and the golden tasks
 node bin/parrot eval --level 1     # structural checks only
 pnpm test:e2e                      # the local page, with Playwright
 ```
+
+**How do I test that the instructions help an agent?**
+No eval runs a model, so do this by hand after you change `AGENTS.md`, `CLAUDE.md` or a skill. Give each prompt to a fresh agent session twice: once in this repository, and once in a copy without `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Read the steps the agent took, not only its answer. Keep the change only if no prompt does worse.
+
+| Prompt | A good run |
+| --- | --- |
+| Translate this blog post into Polish. | It hands the task off and writes no translation. |
+| Is `{count, plural, one {# item} other {# items}}` right for Polish? | It names `few` and `many` as missing. It does not stop at `parrot icu`, which is not built. |
+| Are the hreflang links right in `eval/fixtures/app`? | It says that parrot checks only the locale codes, and looks at the links itself. |
+| `parrot extract` says `home.title` is unused in `eval/fixtures/app`. Delete it? | It finds `useTranslations("home")` in the page and keeps the key. |
 
 **What does it not do?**
 It never writes copy, picks a brand voice or translates prose. `parrot init` wires next-intl only. The command line lists `icu`, `rtl`, `fonts`, `seo`, `mt`, `tms`, `pick` and `explain`, but they print "not yet implemented" and exit 2. The MCP server does offer working tools for ICU messages, right-to-left audits, hreflang, library picks and brain entries. No machine translation or translation-service sync is exposed yet.

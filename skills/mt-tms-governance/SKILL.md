@@ -25,7 +25,8 @@ description: Drive the machine-translation + TMS pipeline safely — MT for the 
 
 1. **Refuse blanket context-free MT** (`brain/OPINIONS.md` O16, `brain/KNOWN-PITFALLS.md` P23/P24). The 80/20
    "MT-safe" figure is for *content portfolios*, not microcopy — short UI strings are **higher**-risk than the
-   average. `parrot mt` refuses to translate strings that lack a `description`/context field.
+   average. Do not send a string that lacks a `description`/context field. You must check this
+   yourself: `parrot mt` is not built yet.
 2. **Require per-string context + a glossary/termbase the MT must honor** (`brain/OPINIONS.md` O10/O16). Every
    string carries a `description` (the same field the `icu-message-authoring` skill adds); the glossary pins
    brand/product terms so MT can't drift them.
@@ -44,15 +45,15 @@ description: Drive the machine-translation + TMS pipeline safely — MT for the 
    P20/P21): default Tolgee (OSS self-host) + Lingo.dev (AI-CLI, **pin exactly** — `lingo.dev@0.137.0`, 0.x
    releases daily). **Provision a JRE before choosing Crowdin** (it's a Java jar) or prefer Lokalise
    (Go)/Lingo.dev in Node-only sandboxes. For the auto-PR loop grant `contents: write` + `pull-requests:
-   write` and handle the forked-PR case (P22). Drive it via `parrot tms <push|pull|status> --provider` and
-   `parrot mt --engine`.
+   write` and handle the forked-PR case (P22). Drive it with the provider's own command line:
+   `parrot tms` and `parrot mt` are not built yet.
 
 ## Output
 
 - A governed MT/TMS configuration: glossary wired, per-string context enforced, the 80/20 risk split with a
   human gate on the 20%, `include_unverified_translations: false`, ZDR routing for sensitive content,
   multi-engine routing, the Lingo.dev pin exact.
-- A `parrot mt`/`parrot tms` run that returns **verdicts/handles, never provider tokens** (the MCP/CLI HARD
+- A report of the provider run that gives **verdicts/handles, never provider tokens** (the MCP/CLI HARD
   rule), or a clear "TMS unreachable" verdict if offline (degrade, don't crash).
 - A note naming each trap dodged (P20–P24) with its detect signal, and an explicit hand-off line for the
   editorial sign-off (content reviewer) and the legal posture (`stamp`).

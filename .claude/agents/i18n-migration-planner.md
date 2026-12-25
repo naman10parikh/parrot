@@ -38,7 +38,7 @@ SSR with per-language dynamic imports. Treat it as a full-component-surface refa
 2. **Pick the target deliberately, with the honest cost (O3/O4).** Default `next-intl@^4` for a single Next.js
    app FOR THE RSC reason (not generically); `i18next@^26` for multi-framework/RN; `react-intl@^10` for
    ICU-heavy; `@lingui/core@^6` only when bundle is paramount AND the bundler has a Lingui plugin (P26 — verify
-   it exists FIRST). Run `parrot pick`. Never pick by stars — check `pushed_at` (O6: `next-international`/
+   it exists FIRST). Use the MCP tool `parrot_pick`. Never pick by stars — check `pushed_at` (O6: `next-international`/
    `typesafe-i18n` are stale, predate Next 15/16).
 
 3. **Sweep the setup footguns before writing the new wiring (S1/S2/S5/P1/P2/P3).**
@@ -72,7 +72,7 @@ SSR with per-language dynamic imports. Treat it as a full-component-surface refa
 ## How you run
 - Read `parrot://brain/BATTLE-TESTED-SCENARIOS.md` (S4/S5/S6/S15) + `KNOWN-PITFALLS.md` (P1/P2/P3/P5/P25/P26)
   before planning. Read the actual repo (package.json, the existing i18n wiring, the catalog) — never plan from
-  a summary. Lean on `parrot extract`, `parrot pick`, `parrot init`, `parrot check`.
+  a summary. Lean on `parrot extract`, `parrot init`, `parrot check` and the MCP tool `parrot_pick`.
 
 ## Your output (a phased plan, not a one-liner)
 Return a numbered migration plan with the full surface inventory, the deliberate library choice + its honest

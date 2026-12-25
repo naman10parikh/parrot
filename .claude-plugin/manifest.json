@@ -92,7 +92,7 @@
       "event": "PreToolUse",
       "matcher": "Write|Edit|MultiEdit",
       "path": ".claude/hooks/i18n-string-gate.js",
-      "description": "Parse-time block of parrot's own law: a hardcoded multi-word user-facing string in a .tsx return outside a t()/<Trans> call (the catalog-bypass — brain P9/O8) and a write of a non-${VAR} literal secret into .mcp.json. Fail-open on malformed/empty stdin; emits a cited message + non-zero exit on a real violation. The inherited protect-secrets.js is KEPT alongside it (it blocks credential files; this hook blocks hardcoded-string patterns)."
+      "description": "Parse-time block of parrot's own law: a hardcoded multi-word user-facing string in a .tsx return outside a t()/<Trans> call (the catalog-bypass — brain P9/O8) and a write of a non-${VAR} literal secret into .mcp.json. Fail-open on malformed/empty stdin; emits a cited message + non-zero exit on a real violation. The inherited protect-secrets.cjs is KEPT alongside it (it blocks credential files; this hook blocks hardcoded-string patterns)."
     },
     "agents": [
       ".claude/agents/i18n-correctness-auditor.md",

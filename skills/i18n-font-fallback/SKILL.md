@@ -21,8 +21,8 @@ description: Wire next/font per-script subsets + Noto fallback stacks behind the
 ## Steps
 
 1. **Declare EVERY script you render in `next/font` `subsets:`** (`brain/KNOWN-PITFALLS.md` P27). `next/font`
-   auto-subsets by `subsets:`; an undeclared script ships missing glyphs (tofu) for that locale. `parrot fonts
-   --scripts latin,arabic,cjk` enumerates what to declare.
+   auto-subsets by `subsets:`; an undeclared script ships missing glyphs (tofu) for that locale. List the
+   scripts from the app's locales yourself: `parrot fonts` is not built yet.
 2. **Map the brand-font coverage gaps** (`brain/OPINIONS.md` O24, `brain/KNOWN-PITFALLS.md` P28):
    **Instrument Serif is Latin-only**; **Poppins covers Devanagari + Latin** but has **no** CJK / Arabic /
    Cyrillic-display / Thai / Hebrew. Those scripts MUST get a fallback.
@@ -33,8 +33,8 @@ description: Wire next/font per-script subsets + Noto fallback stacks behind the
    the per-script font, so RTL locales get both the right direction and the right glyphs in one pass, alongside
    the message catalogs (`brain/OPINIONS.md` O24 — "at the same time as message catalogs").
 5. **Verify with a real render** in each non-Latin locale — confirm no tofu, correct glyphs, and (for Arabic)
-   that the webfont + Arabic-safe CSS (P13, from `rtl-bidi-audit`) cooperate. `parrot check`'s font-glyph leg
-   asserts the declared subsets cover the rendered locales.
+   that the webfont + Arabic-safe CSS (P13, from `rtl-bidi-audit`) cooperate. `parrot check` has no font-glyph leg
+   yet, so a pass there says nothing about fonts.
 
 ## Output
 

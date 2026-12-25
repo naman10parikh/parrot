@@ -6,8 +6,8 @@
 > model call with a fixed rubric and a **binary** verdict, scored against the scenario gate — never the agent's
 > own opinion of its work, never a vibes Likert score.
 >
-> **DEFERRED execution (D8):** L3 runs only when `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) is set — it
-> is the one eval leg that costs tokens. Its absence is **NOT a gap** (HARNESS-OVERRIDES RSI row): the L1+L2
+> **DEFERRED execution (D8):** L3 is not built, and `eval/eval.mjs` makes no model call. With `CLAUDE_CODE_OAUTH_TOKEN`
+> (or `ANTHROPIC_API_KEY`) set it only prints `judge-ready`. Once built, it will be the one eval leg that costs tokens. Its absence is **NOT a gap** (HARNESS-OVERRIDES RSI row): the L1+L2
 > deterministic pyramid is the merge gate; L3 is nightly, non-blocking. Until the token is set, `parrot eval
 > --level 3` reports each trajectory task as `judge-deferred` and exits 0 (it does not fake a PASS, and it does
 > not fail the build).
@@ -30,7 +30,7 @@ plus the prose `gate`. The judge is told to read them as the rubric, not to inve
 - The verdict is **binary**, not a 1-5 score — a Likert judge is graded 🟡 in HARNESS-OVERRIDES §9, not ✅.
 - Calibration set: each trajectory task ships **one known-good** answer (the `expected` field) that MUST grade
   `pass`, and **one known-bad** answer (an `expected` mutated to commit a `mustRefuse` move) that MUST grade
-  `fail`. `parrot eval --level 3 --calibrate` runs both and asserts the judge separates them — if the judge
+  `fail`. A `--calibrate` option is planned, not built: it will run both and assert that the judge separates them. If the judge
   passes a known-bad answer, the judge itself is mis-calibrated (a tracked failure, not a silent pass).
 
 ## Model routing (D12/D14)

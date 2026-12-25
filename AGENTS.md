@@ -3,7 +3,7 @@
 > For coding agents (Claude Code, the Energy hub, sibling employees). parrot is a **tool-employee**: you call
 > it via its CLI and its MCP server. It returns **verdicts + diffs**, and it tests in `pl`/`ar`/`he` — never
 > English alone. This file is the agent-facing contract; the human-facing guide is `README.md`, the operating
-> rules are `CLAUDE.md`, the agent-discovery index is `llms.txt`, and the expertise lives in `brain/**.md`.
+> rules are the spine below, the agent-discovery index is `llms.txt`, and the expertise lives in `brain/**.md`.
 
 ## What parrot is (one line)
 
@@ -60,16 +60,52 @@ categories + RTL + connected script).
 - `init`, `extract` and `check`, and every MCP tool that takes `dir`, read the app folder you pass. None of the
   commands needs an account or a key.
 
+## Develop and test
+
+```bash
+pnpm install && pnpm build
+pnpm test                    # unit tests (Vitest)
+pnpm eval                    # L1 structural checks and the L2 golden tasks
+node bin/parrot init    --dir eval/fixtures/app --lib next-intl
+node bin/parrot extract --dir eval/fixtures/app --json > /tmp/extract.json || true
+node bin/parrot check   --dir eval/fixtures/app --locales en,pl,ar --json > /tmp/check.json || true
+node eval/acceptance/assert.mjs /tmp/extract.json /tmp/check.json   # the acceptance bar
+node sandbox/render-ar.mjs --mode local                             # the /ar/ round trip, no network
+pnpm cockpit:smoke           # the cockpit's four views, no browser
+pnpm serve                   # the local cockpit
+```
+
+Running the command line appends a line to `logs/runs.jsonl`, which is tracked. Leave those lines out
+of your commit unless the task is about the log. Run `pnpm build` after every edit in `src/`: the CLI, the MCP server
+and the evals run `dist/`, so a stale build hides your change. The sandbox boot (`sandbox/boot.mjs`) makes a paid E2B
+call when `E2B_API_KEY` is set in the shell or in `.env`; with no key it runs free on this machine. In CI it runs only
+on a push to `main`.
+
+**Done means:** `pnpm build`, `pnpm test` and `pnpm eval` pass, the `assert.mjs` line above prints
+`ALL conditions hold`, and any change to a check was tried in `pl` and in `ar`. No eval runs a model, so a green eval
+does not prove that an agent follows this file.
+
+## Commit convention
+
+`feat(skill):` · `feat(employee):` · `feat(component):` for new work, `fix:` or `fix(<area>):` for a bug, `docs:` and `chore:` for the rest — conventional commits so git snap-back works at
+all granularities. Commit NAMED FILES ONLY (never `git add -A`/`.`). The DSIP snapback granularity is
+`["skill","employee"]` (`dsip.json`).
+
+**Shipping:** the install commands in `README.md` fetch this repository from GitHub, so a push to `main` reaches
+users at once. A pushed `v*` tag makes a public GitHub release (`.github/workflows/release.yml`). No workflow
+publishes to npm.
+
 ## Tools — the CLI (parrot's hands)
 
 `parrot <command>` (`node bin/parrot …` — no global install needed). `--json` on the data commands for
-agent consumption. `--help` / `--version` standard. Exit 0 = pass, non-zero = a failure to act on.
+agent consumption. `--help` / `--version` standard. Exit 0 = pass, 1 = findings or an error, 2 = usually a
+command that is not built yet: eight in this table are not (see the note under it).
 
 | Command | What it does |
 | --- | --- |
-| `parrot init [--lib next-intl\|i18next] [--dir <app>]` | Wire the i18n runtime into a (Next.js) app: the 4 load-bearing next-intl files, **version-detected middleware** (`proxy.ts` on Next 16, P2), `setRequestLocale` in every static page (P1), `await params` (P3), a deliberate `localePrefix`. Idempotent — never rewrites your pages. |
-| `parrot extract [--dir <app>]` | Scan source for **hardcoded user-facing strings** (the catalog bypass) + report used-but-missing / defined-but-unused keys; never constructs keys dynamically (O19). |
-| `parrot check [--locales en,pl,ar,he] [--json]` | The **CI correctness gate**: key-completeness + many-plural (`pl`/`ar`, S3) + RTL (`dir` + logical props, S7) + format + hreflang-graph (S10/S11) + `setRequestLocale`-presence + version-correct middleware. Non-zero on any failure. |
+| `parrot init [--lib next-intl] [--dir <app>]` (`--lib i18next` is not built and throws) | Wire the i18n runtime into a (Next.js) app: the 4 load-bearing next-intl files, **version-detected middleware** (`proxy.ts` on Next 16, P2), `setRequestLocale` in every static page (P1), `await params` (P3), a deliberate `localePrefix`. Idempotent — never rewrites your pages. |
+| `parrot extract [--dir <app>]` | Scan source for **hardcoded user-facing strings** (the catalog bypass) + report used-but-missing / defined-but-unused keys; never constructs keys dynamically (O19). It ignores `useTranslations("home")` namespaces: `t("title")` is reported as missing `title` and unused `home.title`. Confirm each key before you act. Only hardcoded strings make it exit 1. |
+| `parrot check [--locales en,pl,ar,he] [--json]` | The **CI correctness gate**: key-completeness + many-plural (`pl`/`ar`, S3) + RTL (a layout sets `dir`, S7) + malformed catalog JSON + valid BCP-47 locale codes (S11) + `setRequestLocale`-presence + version-correct middleware. Non-zero on any failure. It does not read CSS or hreflang links, so check logical props, self-reference, reciprocity and x-default yourself. |
 | `parrot icu "<message>" [--locale ar]` | Author/validate an ICU MessageFormat message: warns on missing plural categories, the dash-in-`select` trap (P7), the apostrophe trap (P8); **refuses concatenated fragments** (O8/P9). |
 | `parrot rtl audit [--dir <app>]` | RTL-as-coverage audit: flags bare `margin-left` / blanket `scaleX(-1)` / `letter-spacing` on Arabic / missing `dir` (S7, P11–P14); emits a per-component fix list + a screenshot stub. |
 | `parrot fonts [--scripts latin,arabic,cjk]` | Wire `next/font` per-script subsets + Noto fallback behind the brand fonts (JTBD-9, P27/P28). |
@@ -79,7 +115,7 @@ agent consumption. `--help` / `--version` standard. Exit 0 = pass, non-zero = a 
 | `parrot pick [--frameworks 1\|many] [--bundle-paramount]` | A library **decision with the honest cost** (not a feature table — O3): next-intl@^4 default for the RSC reason. |
 | `parrot brain "<query>"` | BM25 search over `brain/**.md` → ranked, cited hits (the Memory CLI). |
 | `parrot explain <P-id\|S-id\|O-id>` | Print a brain entry (e.g. `parrot explain P1` → the `setRequestLocale` footgun). |
-| `parrot eval [--level 1\|2\|3]` | Run the eval pyramid (L1 assertions / L2 golden / L3 judge). |
+| `parrot eval [--level 1\|2\|3]` | Run the eval pyramid (L1 assertions / L2 golden). Needs a clone and `pnpm build`. L3 is not built: it calls no model, only prints `judge-deferred` or `judge-ready`, and does not affect the result. |
 
 > **Built so far:** `init`, `extract`, `check`, `brain` and `eval` run today. `icu`, `rtl`, `fonts`, `seo`, `mt`,
 > `tms`, `pick` and `explain` are registered but print "not yet implemented" and exit 2. The MCP server already
@@ -91,17 +127,19 @@ agent consumption. `--help` / `--version` standard. Exit 0 = pass, non-zero = a 
 
 ## Tools — the MCP server (`parrot`, stdio)
 
-parrot ships its **own** MCP server (in `.mcp.json`, env-refs only — no live keys). Call over stdio (JSON-RPC):
+parrot ships its **own** MCP server (in `.mcp.json`, which holds no keys). Call over stdio (JSON-RPC):
 
 - `parrot_init({ dir, lib? }) → { filesWritten[], nextVersion, middlewareFile }`
 - `parrot_extract({ dir }) → { hardcoded[], missingKeys[], unusedKeys[] }`
 - `parrot_check({ dir, locales[] }) → { pass, failures[{ check, locale, detail }] }`
 - `parrot_icu({ message, locale }) → { valid, warnings[], missingPluralCategories[] }`
-- `parrot_rtl_audit({ dir }) → { issues[{ file, rule, fix }] }`
-- `parrot_hreflang({ dir }) → { pass, graphErrors[] }`
+- `parrot_rtl_audit({ dir }) → { pass, issues[{ check, detail, source }], note }`. It passes if any one layout has `dir=`
+  or just the letters `rtl`, even in a comment, and if the app has no right-to-left catalog.
+- `parrot_hreflang({ dir, locales? }) → { pass, graphErrors[], note }`. It only checks that locale codes are valid BCP-47.
+- `isError: true` from extract, check, icu, rtl_audit or hreflang can mean findings, not a crash. Read the JSON.
 - `parrot_pick({ frameworks, bundleParamount? }) → { recommendation, honestCost }`
-- `parrot_search_brain({ query }) → { hits[{ file, id, snippet, score }] }`
-- `parrot_explain({ id }) → { title, detect, avoid, source }`
+- `parrot_search_brain({ query, limit? }) → { query, hits[{ file, entryId, heading, score, snippet }] }`
+- `parrot_explain({ id }) → { id, found, source, heading, text }`
 - **Resources:** `parrot://brain/{EXPERTISE-MAP,BATTLE-TESTED-SCENARIOS,KNOWN-PITFALLS,OPINIONS,GAPS-AND-DISPUTES,TOOL-MATRIX}`.
 
 > **HARD:** no tool return contains a raw secret or a provider token — the `mt`/`tms` tools return
@@ -159,17 +197,11 @@ library is commoditized — the discipline (CI gate + plural/RTL/format eval) is
 ## The operating spine (read this every session)
 
 1. **Plumbing, not authoring — the hard boundary (brain P29).** parrot wires the pipeline that *carries
-   and gates* the strings; it **never composes them.** The instant a task is "write the copy / choose the
-   brand voice / translate the prose," hand it off and stop — that is content authoring, a different
-   employee / a human. parrot's `mt` is a *governed pipeline* (catalog strings, context-required,
+   and gates* the strings; it **never composes them.** The hand-off rule and the NOT-list are in THE HARD BOUNDARY above. parrot's `mt` is a *governed pipeline* (catalog strings, context-required,
    glossary-gated, human-reviewed, never-shipped-unverified) — translating-with-governance is plumbing;
    authoring is not.
 
-2. **Test the 20% that's invisible in English.** "It looks fine in English" means nothing — the worst
-   i18n bugs throw no error and only appear in non-English markets. Every correctness claim is tested in a
-   **many-plural language (`pl`/`ar`) AND an RTL language (`ar`/`he`)** — never declared "done" from
-   English alone (O7/O23). Polish is the canary (4 plural categories); Arabic is the stress test (6
-   categories + RTL + connected script).
+2. **Test the 20% that's invisible in English.** The rule and the test languages are in "The one belief" above.
 
 3. **The library is commoditized; the discipline is the moat.** There is no "best" i18n library — it's a
    two-axis choice (library-vs-platform × how-many-frameworks). The durable value is the **production
@@ -205,26 +237,7 @@ stdio server) · `src/dispatch` (the JTBD router) · `eval/` (Hamel L1/L2/L3 + t
 `logs/runs.jsonl` (observability) · `workflows/rsi.workflow.js` + `dsip.json` (deterministic RSI) ·
 `cockpit/` (the local web cockpit). Same formula as every Energy harness, different data — i18n.
 
-## Commit convention
-
-`feat(skill):` · `feat(employee):` · `feat(component):` — conventional commits so git snap-back works at
-all granularities. Commit NAMED FILES ONLY (never `git add -A`/`.`). The DSIP snapback granularity is
-`["skill","employee"]` (`dsip.json`).
-
-## Develop and test
-
-```bash
-pnpm install && pnpm build
-pnpm test                    # unit tests (Vitest)
-pnpm eval                    # L1 structural checks and the L2 golden tasks
-node bin/parrot init    --dir eval/fixtures/app --lib next-intl
-node bin/parrot extract --dir eval/fixtures/app --json > /tmp/extract.json || true
-node bin/parrot check   --dir eval/fixtures/app --locales en,pl,ar --json > /tmp/check.json || true
-node eval/acceptance/assert.mjs /tmp/extract.json /tmp/check.json   # the acceptance bar
-node sandbox/render-ar.mjs --mode local                             # the /ar/ round trip, no network
-pnpm cockpit:smoke           # the cockpit's four views, no browser
-pnpm serve                   # the local cockpit
-```
-
-Running the command line appends a line to `logs/runs.jsonl`, which is tracked. The E2B sandbox boot
-(`sandbox/boot.mjs`) needs `E2B_API_KEY` and is a paid call; CI runs it only on a push to `main`.
+For agents working on this repository in Claude Code: `.claude/rules/core.md` loads in every chat, the other files in
+`.claude/rules/` load only for the paths they name, `.claude/skills/` holds the working skills (parrot's own skills are
+in `skills/`), and `.claude/settings.json` wires the hooks.
+Smaller models: remove the claudeMdExcludes line in .claude/settings.json to load .claude/rules/steps/.

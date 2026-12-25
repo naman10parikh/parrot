@@ -24,8 +24,8 @@ description: Audit and fix RTL/bidi as a layout + typography + bidi job — logi
 ## Steps
 
 1. **Confirm `dir` is set** (`<html dir>` / per-component `dir`) for the RTL locale — the prerequisite for
-   everything else (`brain/BATTLE-TESTED-SCENARIOS.md` S7). `parrot rtl audit --dir <app>` flags a missing
-   `dir`.
+   everything else (`brain/BATTLE-TESTED-SCENARIOS.md` S7). `parrot check --dir <app> --locales en,ar` fails
+   when no layout sets `dir`. It does not read CSS, so do steps 2 to 5 by hand.
 2. **Convert physical → logical properties**, but **hand-handle the ones with no logical equivalent**
    (`brain/KNOWN-PITFALLS.md` P11): `margin-left` → `margin-inline-start` is necessary but **incomplete**.
    `transform`, `background-position`, and `box-shadow` have **no logical form** — make them dir-conditional
@@ -47,13 +47,13 @@ description: Audit and fix RTL/bidi as a layout + typography + bidi job — logi
    (`brain/KNOWN-PITFALLS.md` P28) — coordinate with the `i18n-font-fallback` skill.
 7. **Prove it with a real RTL render** — `dir="rtl"` present **and** a screenshot of real Arabic content
    (`brain/OPINIONS.md` O11/O23). An assertion-only check cannot catch a mirrored checkmark; add the RTL
-   screenshot to the eval. `parrot rtl audit` emits a screenshot stub for this.
+   screenshot to the eval. No parrot command takes this screenshot, so use a browser tool.
 
 ## Output
 
 - A per-component fix list: which physical props became logical, which `transform`/`bg`/`shadow` were
   hand-handled, which icons were (and were NOT) mirrored, the Arabic-CSS fixes, the bidi-isolation additions.
-- An RTL screenshot (or the stub + instructions to capture one) proving real Arabic content renders
+- An RTL screenshot (or instructions to capture one) proving real Arabic content renders
   correctly — the coverage proof an assertion can't give.
 - A note naming each trap dodged (P11–P14) with its detect signal.
 - **Never** translated copy — RTL is layout/typography/bidi, not "translate the strings" (P29).
