@@ -58,13 +58,17 @@ export function readJsonSafe(path: string): JsonReadResult {
   }
 }
 
-/** Flatten a nested message object to dotted keys (`home.cta.label`) → string. Arrays are treated as leaves. */
+/**
+ * Flatten a nested message object to dotted keys (`home.cta.label`) → string. Arrays are treated as leaves.
+ * A `null` is left out: it is a text nobody wrote yet, and the reader sees the key or the fallback instead.
+ */
 export function flattenKeys(obj: unknown, prefix = ""): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null); // no prototype: a missing key "constructor" must read as missing
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return out;
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (v === null) continue;
     const key = prefix ? `${prefix}.${k}` : k;
-    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+    if (typeof v === "object" && !Array.isArray(v)) {
       Object.assign(out, flattenKeys(v, key));
     } else {
       out[key] = typeof v === "string" ? v : String(v);

@@ -386,7 +386,7 @@ export const METHODS: Readonly<Record<string, RpcHandler>> = {
   "tools/call": async (params) => {
     const name = typeof params["name"] === "string" ? (params["name"] as string) : "";
     const args = (params["arguments"] as Record<string, unknown> | undefined) ?? {};
-    const handler = TOOL_HANDLERS[name];
+    const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : undefined;
     if (!handler) return textResult(`unknown tool: ${name}`, true);
     try {
       return await handler(args);

@@ -32,7 +32,8 @@ export interface CheckResult {
   readonly warnings: string[];
 }
 
-const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "ps", "dv", "yi"]);
+/** The right-to-left scripts in modern use. */
+const RTL_SCRIPTS = new Set(["Arab", "Hebr", "Thaa", "Syrc", "Nkoo", "Adlm", "Rohg", "Mand"]);
 
 /** The tag `Intl` accepts for a locale code (`pt_BR` → `pt-BR`), or undefined if it would throw a RangeError. */
 function intlLocale(loc: string): string | undefined {
@@ -41,6 +42,12 @@ function intlLocale(loc: string): string | undefined {
   } catch {
     return undefined; // not a language tag at all — the hreflang leg below reports it as a failure
   }
+}
+
+/** Whether a locale is written right to left. Its script decides (O9), so `ckb`, `ug` and `pa-Arab` count as `ar` does. */
+function isRtl(loc: string): boolean {
+  const tag = intlLocale(loc);
+  return tag !== undefined && RTL_SCRIPTS.has(new Intl.Locale(tag).maximize().script ?? "");
 }
 
 /** Common next-intl / i18n message-catalog locations, in priority order. */
@@ -193,7 +200,7 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   }
 
   // --- leg: RTL (S7/P11 — `dir` must be set for RTL locales; an RTL locale with no dir is broken) ---
-  const rtlRequested = locales.filter((l) => RTL_LANGS.has(l.split("-")[0] ?? l));
+  const rtlRequested = locales.filter(isRtl);
   if (rtlRequested.length > 0) {
     const layoutFiles = walkFiles(appDir, [".tsx", ".jsx", ".js"]).filter((f) => /layout\.(tsx|jsx)$|[\\/]layout\.js$/.test(f));
     // Scan layout source for a `dir=` assignment on <html> (dir="rtl" or dir={getLangDir(locale)} etc.).

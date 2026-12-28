@@ -13,8 +13,6 @@
  * parrot tool/resource semantics live in `server.ts`. Pure, dependency-free, never throws across the boundary.
  */
 
-import { createInterface } from "node:readline";
-
 /** A parsed JSON-RPC 2.0 request. `id` is absent for notifications (we don't reply to those). */
 export interface JsonRpcRequest {
   readonly jsonrpc: "2.0";
@@ -64,14 +62,19 @@ export function serveStdio(
   input: NodeJS.ReadableStream = process.stdin,
   output: NodeJS.WritableStream = process.stdout,
 ): void {
-  const rl = createInterface({ input, terminal: false });
   const write = (resp: JsonRpcResponse): void => {
     output.write(JSON.stringify(resp) + "\n");
   };
 
-  rl.on("line", (line) => {
-    void handleLine(line, handlers, write);
+  // Not node:readline: it also ends a line at U+2028 and U+2029, which JSON allows inside a string.
+  let rest = "";
+  input.setEncoding("utf8");
+  input.on("data", (chunk: string) => {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) void handleLine(line, handlers, write);
   });
+  input.on("end", () => void handleLine(rest, handlers, write));
 }
 
 /** Handle one request line. Exported for unit tests (so the protocol can be exercised without real stdio). */
@@ -83,21 +86,23 @@ export async function handleLine(
   const trimmed = line.trim();
   if (trimmed.length === 0) return;
 
-  let req: JsonRpcRequest;
+  let req: JsonRpcRequest | null;
   try {
-    req = JSON.parse(trimmed) as JsonRpcRequest;
+    req = JSON.parse(trimmed) as JsonRpcRequest | null;
   } catch {
     write(err(null, JSONRPC_ERR.PARSE, "Parse error: invalid JSON"));
     return;
   }
 
-  if (req.jsonrpc !== "2.0" || typeof req.method !== "string") {
-    write(err(req.id ?? null, JSONRPC_ERR.INVALID_REQUEST, "Invalid Request: missing jsonrpc/method"));
+  // `null` is valid JSON too, and reading a field of it throws.
+  if (req === null || req.jsonrpc !== "2.0" || typeof req.method !== "string") {
+    write(err(req?.id ?? null, JSONRPC_ERR.INVALID_REQUEST, "Invalid Request: missing jsonrpc/method"));
     return;
   }
 
   const isNotification = req.id === undefined;
-  const handler = handlers[req.method];
+  // Own names only: every object also has "constructor" and "toString", which are not methods here.
+  const handler = Object.hasOwn(handlers, req.method) ? handlers[req.method] : undefined;
   if (!handler) {
     // Per spec, do not reply to a notification — even an unknown one.
     if (!isNotification) write(err(req.id ?? null, JSONRPC_ERR.METHOD_NOT_FOUND, `Method not found: ${req.method}`));
