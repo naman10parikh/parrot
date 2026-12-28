@@ -63,7 +63,8 @@ export function validateBcp47(tag: string): Bcp47Result {
     return { tag: raw, valid: true };
   }
 
-  const miscode = KNOWN_MISCODES[raw.toLowerCase()];
+  const lower = raw.toLowerCase();
+  const miscode = Object.hasOwn(KNOWN_MISCODES, lower) ? KNOWN_MISCODES[lower] : undefined; // not Object's own `constructor`
   if (miscode) {
     return { tag: raw, valid: false, reason: miscode.reason, suggestion: miscode.suggestion };
   }

@@ -30,7 +30,7 @@ import { serveStdio, type RpcHandler } from "./jsonrpc.js";
 import { runInit, type I18nLib } from "../cli/commands/init.js";
 import { runExtract } from "../cli/commands/extract.js";
 import { runCheck, type CheckFailure } from "../cli/commands/check.js";
-import { inspectIcu } from "../lib/icu-parse.js";
+import { hasUnclosedBrace, inspectIcu } from "../lib/icu-parse.js";
 import { validateBcp47 } from "../lib/bcp47.js";
 
 /** Server identity advertised in `initialize`. */
@@ -207,16 +207,6 @@ const TOOLS = [
 
 // ---- tool handlers (thin adapters over the B2/B3 impls; HARD: no secret in any return) ----
 
-/** Whether a `{` is never closed. Quoted literals (`'{'`) and a stray top-level `}` are plain text in ICU. */
-function hasUnclosedBrace(message: string): boolean {
-  let depth = 0;
-  for (const ch of message.replace(/''/g, "").replace(/'[{}#<>][^']*'?/g, "")) {
-    if (ch === "{") depth++;
-    else if (ch === "}" && depth > 0) depth--;
-  }
-  return depth > 0;
-}
-
 /** Dynamic-import the A4 brain index (the zero-dep .mjs), the one source of truth for brain search. */
 async function brainSearch(query: string, limit: number): Promise<unknown> {
   const modPath = join(repoRoot(), "scripts", "brain-search.mjs");
@@ -291,7 +281,7 @@ function legFailures(args: Record<string, unknown>, leg: CheckFailure["check"]):
     (f) =>
       missingDir ||
       f.check === leg ||
-      (requested.length === 0 && (f.check === "format" || f.source === "JTBD-10")),
+      (requested.length === 0 && ((f.check === "format" && f.source === "P8") || f.source === "JTBD-10")),
   );
 }
 

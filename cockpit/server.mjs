@@ -173,7 +173,7 @@ async function handleApi(req, res, url) {
   // GET /api/brain/file?name=EXPERTISE-MAP — raw markdown of one brain artifact (allow-listed; no path escape).
   if (url.pathname === "/api/brain/file" && req.method === "GET") {
     const name = url.searchParams.get("name") || "";
-    const file = BRAIN_FILES[name];
+    const file = Object.hasOwn(BRAIN_FILES, name) ? BRAIN_FILES[name] : undefined;
     if (!file) return sendJson(res, 404, { error: `unknown brain file: ${name}`, files: Object.keys(BRAIN_FILES) });
     const path = join(BRAIN_DIR, file);
     if (!existsSync(path)) return sendJson(res, 404, { error: `brain file missing on disk: ${file}` });

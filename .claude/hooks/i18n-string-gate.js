@@ -8,7 +8,7 @@
  *   (a) a quoted multi-word user-facing literal in a `.tsx`/`.jsx` return — the catalog bypass (P9/O8):
  *       a string that reaches the user without going through `t()`/`<Trans>` is invisible to every translator
  *       and every i18n CI check; and
- *   (b) a non-`${VAR}` literal value for a secret-shaped env key in `.mcp.json` — keeps the
+ *   (b) a key typed into `.mcp.json`, in `env`, `headers`, `args` or `url`, in place of a `${VAR}` — keeps the
  *       "env-refs only, no live keys" invariant the MCP component (C1) depends on (HARNESS-OVERRIDES §7).
  *
  * Protocol (matches the inherited PreToolUse hooks): reads the tool-call JSON on stdin
@@ -125,10 +125,57 @@ function firstHardcodedString(source) {
 
 const SECRET_KEY_RE = /(TOKEN|KEY|SECRET|PASSWORD|API|CREDENTIAL)/i;
 
+// References and nothing else: a key typed after `:-` (a default) or between two references is a literal.
+const REFS_RE = /^(?:\$\{(?:(?!:-)[^}])+(?::-)?\})+$/;
+const isRef = (val) => typeof val === "string" && REFS_RE.test(val);
+// A login header may name its scheme before the reference: "Bearer ${TOKEN}".
+const isHeaderRef = (val) => typeof val === "string" && REFS_RE.test(val.replace(/^\s*(?:Bearer|Basic|Token)\s+/i, ""));
+// The name of a flag, an `-e NAME=` or a query part that holds a key. Narrower than SECRET_KEY_RE: `--api-version 2` is no key.
+const SECRET_ARG_RE = /(?:^|[-_.])(?:token|secret|password|passwd|(?:api|access|private|auth|secret)[-_]?key)$|^-*key$/i;
+const isSecretArg = (name) => SECRET_ARG_RE.test(name) || /[A-Z0-9]_KEY$/.test(name);
+const PATH_RE = /^(?:\.{1,2}\/|~\/|\/[\w.-]+\/)/; // `--private-key ./key.pem` names a file, not a key
+// Keys that show by their own shape, wherever they stand.
+const KEY_SHAPE_RE = /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})/;
+
+/** The name of the place in a server's `headers`, `args` or `url` that holds a typed-in key, or null. */
+function literalSecretOutsideEnv(cfg) {
+  for (const [name, val] of Object.entries((cfg && cfg.headers) || {})) {
+    if ((SECRET_KEY_RE.test(name) || /auth|cookie/i.test(name)) && !isHeaderRef(val)) return name;
+  }
+  const args = cfg && Array.isArray(cfg.args) ? cfg.args.map(String) : [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    if (/^[\w.-]+$/.test(name) && isSecretArg(name)) {
+      // `--token x`: the value is the next argument, unless that is a flag of its own.
+      const val = eq !== -1 ? arg.slice(eq + 1) : /^--?\w/.test(arg) ? args[i + 1] : undefined;
+      if (val && !/^--/.test(val) && !PATH_RE.test(val) && !isRef(val)) return name;
+    }
+    const header = /^([\w-]+):\s*(.+)$/.exec(arg); // `--header "Authorization: Bearer x"`, as mcp-remote takes it
+    if (header && /auth|cookie|token|secret|key$/i.test(header[1]) && !isHeaderRef(header[2])) return header[1];
+    if (KEY_SHAPE_RE.test(arg)) return "args";
+    if (/^\w+:\/\//.test(arg) && literalInUrl(arg)) return "args";
+  }
+  return cfg && typeof cfg.url === "string" && literalInUrl(cfg.url) ? "url" : null;
+}
+
+/** Whether an address holds a key: a password before the `@`, a query part named like a key, or a known key shape. */
+function literalInUrl(url) {
+  const login = /^\w+:\/\/[^/?#@]*?:([^/?#@]*)@/.exec(url.replace(/\$\{[^}]*\}/g, (ref) => (isRef(ref) ? "" : ref)));
+  if (login && login[1]) return true;
+  const query = url.split("#")[0].split("?").slice(1).join("?");
+  for (const part of query.split("&")) {
+    const [name, ...rest] = part.split("=");
+    if (isSecretArg(name) && rest.length > 0 && rest.join("=") !== "" && !isRef(rest.join("="))) return true;
+  }
+  return KEY_SHAPE_RE.test(url);
+}
+
 /**
  * Find the first secret-shaped env key in a `.mcp.json` body whose value is a literal (not a `${VAR}` ref).
  * Benign path values (MEMORY_FILE_PATH, VAULT_PATH, …) are exempt — only keys matching SECRET_KEY_RE are gated,
- * mirroring the C1 `MCP-NOSECRET-OK` check. Returns `{ server, key }` or null. Tolerant of unparseable JSON
+ * mirroring the C1 `MCP-NOSECRET-OK` check. `headers`, `args` and `url` come after `env`. Returns `{ server, key }` or null. Tolerant of unparseable JSON
  * (a half-written file mid-edit must not crash the hook — fail open, the JSON gate is a backstop not a parser).
  */
 function firstLiteralSecretInMcp(content) {
@@ -141,14 +188,12 @@ function firstLiteralSecretInMcp(content) {
   const servers = parsed && parsed.mcpServers;
   if (!servers || typeof servers !== "object") return null;
   for (const [server, cfg] of Object.entries(servers)) {
-    const env = cfg && cfg.env;
-    if (!env || typeof env !== "object") continue;
+    const env = (cfg && cfg.env) || {};
     for (const [key, val] of Object.entries(env)) {
-      if (!SECRET_KEY_RE.test(key)) continue;
-      // References and nothing else: a key typed after `:-` (a default) or between two references is a literal.
-      const isRef = typeof val === "string" && /^(?:\$\{(?:(?!:-)[^}])+(?::-)?\})+$/.test(val);
-      if (!isRef) return { server, key };
+      if (SECRET_KEY_RE.test(key) && !isRef(val)) return { server, key };
     }
+    const key = literalSecretOutsideEnv(cfg);
+    if (key) return { server, key };
   }
   return null;
 }
@@ -219,14 +264,14 @@ async function main() {
     }
   }
 
-  // Gate B — literal secret value in .mcp.json (env must be ${VAR} refs, HARNESS-OVERRIDES §7 / C1).
+  // Gate B — literal secret value in .mcp.json (env, headers, args and url hold ${VAR} refs, HARNESS-OVERRIDES §7 / C1).
   if (lower.endsWith(".mcp.json") || lower.endsWith("/.mcp.json")) {
     const sec = firstLiteralSecretInMcp(w.content);
     if (sec) {
       deny(
-        `Literal secret value blocked in ${w.filePath}: server "${sec.server}" env key "${sec.key}" must ` +
+        `Literal secret value blocked in ${w.filePath}: server "${sec.server}", "${sec.key}" must ` +
           `be a \${ENV_VAR} reference, not a literal (HARNESS-OVERRIDES §7 — .mcp.json carries no live keys; ` +
-          `keep the C1 MCP-NOSECRET invariant). Use "${sec.key}": "\${${sec.key}}".`,
+          `keep the C1 MCP-NOSECRET invariant).`,
       );
     }
   }

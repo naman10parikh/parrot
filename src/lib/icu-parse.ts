@@ -173,3 +173,13 @@ function branchArguments(
 export function isPluralCategory(token: string): token is PluralCategory {
   return (VALID_CATEGORIES as readonly string[]).includes(token);
 }
+
+/** Whether a `{` is never closed. Quoted literals (`'{'`) and a stray top-level `}` are plain text in ICU. */
+export function hasUnclosedBrace(message: string): boolean {
+  let depth = 0;
+  for (const ch of message.replace(/''/g, "").replace(/'[{}#<>][^']*'?/g, "")) {
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+  }
+  return depth > 0;
+}

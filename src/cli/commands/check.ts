@@ -9,9 +9,9 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { walkFiles, readJsonSafe, flattenKeys } from "../util/fs-walk.js";
-import { inspectIcu } from "../../lib/icu-parse.js";
+import { hasUnclosedBrace, inspectIcu } from "../../lib/icu-parse.js";
 import { validateBcp47 } from "../../lib/bcp47.js";
 
 /** One failed check, citable by leg + brain ID. */
@@ -111,7 +111,11 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
       const loc = localeFromFile(file);
       const read = readJsonSafe(file);
       if (read.ok) {
-        catalogs.set(loc, flattenKeys(read.value));
+        // One file per feature (`messages/cart/pl.json`): every folder counts, not only the last one read.
+        const folder = relative(messagesDir, dirname(file));
+        const cat = catalogs.get(loc) ?? (Object.create(null) as Record<string, string>);
+        for (const [k, v] of Object.entries(flattenKeys(read.value))) cat[folder ? `${folder}/${k}` : k] = v;
+        catalogs.set(loc, cat);
       } else {
         failures.push({
           check: "format",
@@ -181,6 +185,10 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
     const cat = catalogs.get(loc);
     if (!cat) continue;
     for (const [key, value] of Object.entries(cat)) {
+      // The runtime cannot parse such a text, so the reader sees the key in its place.
+      if (hasUnclosedBrace(value)) {
+        failures.push({ check: "format", locale: loc, detail: `key '${key}': a \`{\` is never closed, so the text cannot be shown`, source: "JTBD-2" });
+      }
       if (!/,\s*(?:plural|selectordinal)\s*,/.test(value)) continue;
       const insp = inspectIcu(value, intlLocale(loc));
       const p6 = insp.warnings.find((w) => w.pitfall === "P6");
@@ -204,13 +212,19 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   if (rtlRequested.length > 0) {
     const layoutFiles = walkFiles(appDir, [".tsx", ".jsx", ".js"]).filter((f) => /layout\.(tsx|jsx)$|[\\/]layout\.js$/.test(f));
     // Scan layout source for a `dir=` assignment on <html> (dir="rtl" or dir={getLangDir(locale)} etc.).
+    // A comment sets nothing, and dir="ltr" is the wrong way round.
     let dirSet = false;
+    const unlisted = new Set<string>();
     for (const f of layoutFiles) {
       try {
-        const src = readFileSync(f, "utf8");
-        if (/\bdir\s*=\s*[{"]/.test(src) || /getLangDir|rtl/i.test(src)) {
-          dirSet = true;
-          break;
+        const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+        if (/\bdir\s*=\s*(?:\{|["']auto)/.test(src) || /getLangDir|rtl/i.test(src)) dirSet = true;
+        // The layout that `parrot init` writes turns only the languages in this list, and init never rewrites it.
+        const list = /\bRTL_LOCALES\s*=\s*new Set\(\[([^\]]*)\]/.exec(src)?.[1];
+        if (list === undefined) continue;
+        const codes = new Set(list.match(/[\w-]+/g));
+        for (const l of rtlRequested) {
+          if (!codes.has(l) && !codes.has(l.split("-")[0] ?? l) && !(l.includes("-Arab") && src.includes('"-Arab"'))) unlisted.add(l);
         }
       } catch {
         /* unreadable layout — ignore */
@@ -226,6 +240,12 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
       failures.push({
         check: "rtl",
         detail: `RTL locale(s) [${rtlRequested.join(", ")}] requested but no \`dir\` set on <html> in any layout — RTL text will render LTR (S7/P11)`,
+        source: "S7",
+      });
+    } else if (unlisted.size > 0) {
+      failures.push({
+        check: "rtl",
+        detail: `RTL locale(s) [${[...unlisted].join(", ")}] missing from RTL_LOCALES in the layout, so they render LTR: add them to that list (S7/P11)`,
         source: "S7",
       });
     }

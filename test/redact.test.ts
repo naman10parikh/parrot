@@ -44,6 +44,12 @@ describe("redactUrl — query strings never leak into the run log (§10)", () =>
   it("a TMS callback with a fragment token is stripped to origin+pathname", () => {
     expect(redactUrl("https://tms.example.com/cb#access=SECRETTOKEN")).toBe("https://tms.example.com/cb");
   });
+
+  it("an address that cannot be parsed loses its query, fragment and login too", () => {
+    expect(redactUrl("/cb?token=SECRET123")).toBe("/cb");
+    expect(redactUrl("https://x.com:99999/cb#SECRET123")).toBe("https://x.com:99999/cb");
+    expect(redactUrl("https://me:SECRET123@x.com:99999/cb")).toBe("https://x.com:99999/cb");
+  });
 });
 
 describe("logRun — appends one redacted line; the seeded repo log is never touched", () => {
@@ -72,6 +78,14 @@ describe("logRun — appends one redacted line; the seeded repo log is never tou
     const written = readFileSync(RUNS, "utf8");
     expect(written).toContain("https://x.com/ar/");
     expect(written).not.toContain("SECRET123");
+  });
+
+  it("scrubs a path with a query, and a URL in capitals, inside a field", async () => {
+    await logRun({ ...base, cmd: "tms /cb?token=SECRET123 HTTPS://x.com/a?k=SECRET123 check ./app/pl.json" });
+    const written = readFileSync(RUNS, "utf8");
+    expect(written).not.toContain("SECRET123");
+    expect(written).toContain("tms /cb ");
+    expect(written).toContain("check ./app/pl.json");
   });
 });
 

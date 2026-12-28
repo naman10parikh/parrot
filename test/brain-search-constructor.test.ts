@@ -12,3 +12,8 @@ describe("brain search: the word 'constructor'", () => {
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
   });
 });
+
+it("a limit below 1, or one that is no number, means the default 5 hits", () => {
+  for (const limit of [-1, 0, 0.5, NaN]) expect(searchBrain("polish plural", limit)).toHaveLength(5);
+  expect(searchBrain("polish plural", 2)).toHaveLength(2);
+});

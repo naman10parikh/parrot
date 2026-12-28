@@ -165,7 +165,7 @@ export function searchBrain(query, limit = 5) {
     });
   }
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
+  return scored.slice(0, limit >= 1 ? limit : 5); // a limit below 1 would drop hits from the end, or all of them
 }
 
 /** Best one-line snippet around the densest query-term line. */

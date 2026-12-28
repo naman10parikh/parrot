@@ -64,7 +64,7 @@ function runsLogPath(): string {
  * signed param in `?...`; writing that verbatim into an append-only log is a secret leak. We keep enough to be
  * useful for debugging (which endpoint/path) and drop everything that could be sensitive.
  *
- * Robust to non-URL input: a bare string that doesn't parse is returned truncated (never throws), so the
+ * Robust to non-URL input: a string that doesn't parse loses its query too and is returned truncated (never throws), so the
  * redactor is safe to apply to any field that *might* contain a URL.
  */
 export function redactUrl(raw: string): string {
@@ -72,9 +72,9 @@ export function redactUrl(raw: string): string {
     const u = new URL(raw);
     return `${u.origin}${u.pathname}`;
   } catch {
-    // Not a parseable absolute URL — return a bounded slice (no query/fragment to strip, but cap length so a
-    // huge blob can't bloat the log line).
-    return raw.length > 200 ? raw.slice(0, 200) : raw;
+    // Not a parseable absolute URL (`/cb?token=x`, a bad port): cut the query, the fragment and a login by hand, and
+    // cap the length so a huge blob can't bloat the log line.
+    return raw.replace(/[?#][\s\S]*$/, "").replace(/\/\/[^/]*@/, "//").slice(0, 200);
   }
 }
 
@@ -85,8 +85,8 @@ export function redactUrl(raw: string): string {
  */
 function scrubValue(v: unknown): unknown {
   if (typeof v !== "string") return v;
-  // Replace each http(s) URL occurrence with its redacted (origin+pathname) form.
-  return v.replace(/https?:\/\/[^\s"']+/g, (m) => redactUrl(m));
+  // Replace each http(s) URL, and each path with a query or fragment, with its redacted form.
+  return v.replace(/https?:\/\/[^\s"']+|\/[^\s"'?#]*[?#][^\s"']*/gi, (m) => redactUrl(m));
 }
 
 /** Apply `scrubValue` across every field of the entry, returning a safe-to-write record. */
