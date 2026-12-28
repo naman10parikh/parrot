@@ -105,7 +105,7 @@ command that is not built yet: eight in this table are not (see the note under i
 | --- | --- |
 | `parrot init [--lib next-intl] [--dir <app>]` (`--lib i18next` is not built and throws) | Wire the i18n runtime into a (Next.js) app: the 4 load-bearing next-intl files, **version-detected middleware** (`proxy.ts` on Next 16, P2), `setRequestLocale` in every static page (P1), `await params` (P3), a deliberate `localePrefix`. Idempotent — never rewrites your pages. |
 | `parrot extract [--dir <app>]` | Scan source for **hardcoded user-facing strings** (the catalog bypass) + report used-but-missing / defined-but-unused keys; never constructs keys dynamically (O19). It ignores `useTranslations("home")` namespaces: `t("title")` is reported as missing `title` and unused `home.title`. Confirm each key before you act. Only hardcoded strings make it exit 1. |
-| `parrot check [--locales en,pl,ar,he] [--json]` | The **CI correctness gate**: key-completeness + many-plural (`pl`/`ar`, S3) + RTL (a layout sets `dir`, S7) + malformed catalog JSON + valid BCP-47 locale codes (S11) + `setRequestLocale`-presence + version-correct middleware. Non-zero on any failure. It does not read CSS or hreflang links, so check logical props, self-reference, reciprocity and x-default yourself. |
+| `parrot check [--locales en,pl,ar,he] [--json]` | The **CI correctness gate**: key-completeness + many-plural (`pl`/`ar`, S3) + RTL (a layout sets `dir`, S7) + malformed catalog JSON or a text with a `{` that is never closed + valid BCP-47 locale codes (S11) + `setRequestLocale`-presence + version-correct middleware. Non-zero on any failure. It does not read CSS or hreflang links, so check logical props, self-reference, reciprocity and x-default yourself. |
 | `parrot icu "<message>" [--locale ar]` | Author/validate an ICU MessageFormat message: warns on missing plural categories, the dash-in-`select` trap (P7), the apostrophe trap (P8); **refuses concatenated fragments** (O8/P9). |
 | `parrot rtl audit [--dir <app>]` | RTL-as-coverage audit: flags bare `margin-left` / blanket `scaleX(-1)` / `letter-spacing` on Arabic / missing `dir` (S7, P11–P14); emits a per-component fix list + a screenshot stub. |
 | `parrot fonts [--scripts latin,arabic,cjk]` | Wire `next/font` per-script subsets + Noto fallback behind the brand fonts (JTBD-9, P27/P28). |
@@ -133,8 +133,9 @@ parrot ships its **own** MCP server (in `.mcp.json`, which holds no keys). Call 
 - `parrot_extract({ dir }) → { hardcoded[], missingKeys[], unusedKeys[] }`
 - `parrot_check({ dir, locales[] }) → { pass, failures[{ check, locale, detail }] }`
 - `parrot_icu({ message, locale }) → { valid, warnings[], missingPluralCategories[] }`
-- `parrot_rtl_audit({ dir }) → { pass, issues[{ check, detail, source }], note }`. It passes if any one layout has `dir=`
-  or just the letters `rtl`, even in a comment, and if the app has no right-to-left catalog.
+- `parrot_rtl_audit({ dir }) → { pass, issues[{ check, detail, source }], note }`. It passes if any one layout has `dir={...}`
+  or just the letters `rtl` outside a comment, and if the app has no right-to-left catalog. It fails when the layout's
+  `RTL_LOCALES` list leaves a language out.
 - `parrot_hreflang({ dir, locales? }) → { pass, graphErrors[], note }`. It only checks that locale codes are valid BCP-47.
 - `isError: true` from extract, check, icu, rtl_audit or hreflang can mean findings, not a crash. Read the JSON.
 - `parrot_pick({ frameworks, bundleParamount? }) → { recommendation, honestCost }`

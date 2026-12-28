@@ -37,6 +37,10 @@ describe("bcp47 validator (S11/P16)", () => {
     expect(isValidBcp47("x-default")).toBe(true); // hreflang sentinel
   });
 
+  it("says why a word that every object has as a name is no locale", () => {
+    expect(validateBcp47("constructor").reason).toContain("primary language subtag");
+  });
+
   it("rejects lowercase region casing (en-gb) and suggests the uppercase form", () => {
     const r = validateBcp47("en-gb");
     expect(r.valid).toBe(false);

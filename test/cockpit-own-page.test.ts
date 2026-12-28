@@ -61,6 +61,7 @@ it("answers its own page, curl and scripts, and opens from a link on another sit
   expect((await ask("GET", DATA, own)).status).toBe(200);
   expect((await ask("GET", DATA, { host: "127.0.0.1:" + port, "sec-fetch-site": "none" })).status).toBe(200);
   expect((await ask("GET", "/ar-proof", CROSS)).status).toBe(200);
+  expect(await ask("GET", "/api/brain/file?name=constructor")).toMatchObject({ status: 404, text: expect.stringContaining("unknown brain file") });
   expect((await ask("POST", "/api/action", {}, CHECK)).text).toContain("the check ran");
   expect((await ask("POST", "/api/action", own, CHECK)).text).toContain("the check ran");
 });
