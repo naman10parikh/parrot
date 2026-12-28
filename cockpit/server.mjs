@@ -68,6 +68,11 @@ function sendText(res, code, text, mime = "text/plain; charset=utf-8") {
   res.end(text);
 }
 
+/** Text from a file as HTML: shown, never run. */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 /** Spawn a Node script in the repo root and resolve with {code, stdout, stderr}. No shell (argv array). */
 function run(cmd, args) {
   return new Promise((resolve) => {
@@ -131,7 +136,7 @@ function arProofData() {
 function arProofHtml() {
   const { dir, rendered, error } = arProofData();
   const rows = rendered
-    .map((r) => `<li data-count="${r.count}" data-category="${r.category}" class="ar-plural">${r.text}</li>`)
+    .map((r) => `<li data-count="${r.count}" data-category="${r.category}" class="ar-plural">${esc(r.text)}</li>`)
     .join("\n      ");
   // dir="rtl" + lang="ar" on the root element — exactly what the fixture layout emits for an RTL locale (S7/O11).
   return `<!doctype html>
@@ -141,7 +146,7 @@ function arProofHtml() {
 .ar-plural{font-size:1.4rem;margin:.4rem 0}code{color:#e8a838}</style></head>
 <body>
   <h1>parrot · Arabic (<code>ar</code>) RTL render proof</h1>
-  ${error ? `<p style="color:#e06c5a">${error}</p>` : ""}
+  ${error ? `<p style="color:#e06c5a">${esc(error)}</p>` : ""}
   <p>The fixture <code>[locale]/layout.tsx</code> sets <code>&lt;html dir="rtl"&gt;</code> for RTL locales; the
      <code>ar</code> plural renders <strong>distinct</strong> strings per CLDR category — proven, not from English.</p>
   <ul id="ar-plurals">
@@ -278,9 +283,24 @@ function serveStatic(req, res, url) {
   return sendText(res, 200, readFileSync(path), MIME[ext] || "application/octet-stream");
 }
 
+/**
+ * True when another website asks. A site can point its own name at 127.0.0.1: then only the Host header shows it. Or it
+ * can call /api from its own page: then the browser sends Origin or Sec-Fetch-Site. curl and scripts send neither.
+ */
+function isForeign(req, path) {
+  const { host = "", origin, "sec-fetch-site": site = "none" } = req.headers;
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) return true;
+  // The page itself still opens from a link on another site.
+  if (/^(GET|HEAD)$/.test(req.method) && !/^\/api(\/|$)/.test(path)) return false;
+  return (origin !== undefined && origin !== `http://${host}`) || !/^(same-origin|none)$/.test(site);
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
+    if (isForeign(req, url.pathname)) {
+      return sendJson(res, 403, { error: `refused: this cockpit answers only its own page, http://localhost:${PORT}` });
+    }
     if (url.pathname === "/ar-proof") return sendText(res, 200, arProofHtml(), "text/html; charset=utf-8");
     if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url);
     return serveStatic(req, res, url);
