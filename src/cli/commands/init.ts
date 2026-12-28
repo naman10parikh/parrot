@@ -123,7 +123,7 @@ import { notFound } from "next/navigation";
 import { routing } from "../../i18n/routing";
 
 // RTL scripts — set <html dir="rtl"> so Arabic/Hebrew/etc. render correctly (not LTR). S7/O11.
-const RTL_LOCALES = new Set(["ar", "he", "fa", "ur", "ps", "dv", "yi"]);
+const RTL_LOCALES = new Set(["ar", "he", "fa", "ur", "ps", "dv", "yi", "ckb", "ks", "sd", "ug", "ars", "lrc", "mzn", "nqo", "syr"]);
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -143,7 +143,7 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   const messages = await getMessages();
-  const dir = RTL_LOCALES.has(locale.split("-")[0] ?? locale) ? "rtl" : "ltr";
+  const dir = RTL_LOCALES.has(locale.split("-")[0] ?? locale) || locale.includes("-Arab") ? "rtl" : "ltr";
 
   return (
     <html lang={locale} dir={dir}>

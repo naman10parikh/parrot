@@ -138,11 +138,13 @@ function branchArguments(
   src: string,
   kinds: "plural|selectordinal" | "select",
 ): { type: "cardinal" | "ordinal"; selectors: string[] }[] {
-  // Drop a quoted literal brace (`'{'`) so it cannot unbalance the walk; `''` is a plain apostrophe.
-  const text = src.replace(/''|'[{}][^'{}]*'/g, "");
+  // Drop quoted text (`'{'`, `'{{'`) so its braces cannot unbalance the walk; `''` is a plain apostrophe.
+  const text = src.replace(/''|'[{}](?:''|[^'])*'?/g, "");
   const args: { type: "cardinal" | "ordinal"; selectors: string[] }[] = [];
-  const argRe = new RegExp(`\\{[^{}]*,\\s*(${kinds})\\s*,`, "g");
+  const branchStarts = new Set<number>();
+  const argRe = /\{[^{}]*,\s*(plural|selectordinal|select)\s*,/g;
   for (let m = argRe.exec(text); m !== null; m = argRe.exec(text)) {
+    if (branchStarts.has(m.index)) continue; // `other {noun, plural, feminine}` is the text of a branch
     const selectors: string[] = [];
     let depth = 0;
     let token = "";
@@ -150,7 +152,10 @@ function branchArguments(
       const ch = text.charAt(i);
       if (ch === "{") {
         // The last word before a top-level `{` is the selector (skips `offset:1`).
-        if (depth === 0) selectors.push(token.trim().split(/\s+/).pop() ?? "");
+        if (depth === 0) {
+          selectors.push(token.trim().split(/\s+/).pop() ?? "");
+          branchStarts.add(i);
+        }
         depth++;
         token = "";
       } else if (ch === "}") {
@@ -159,7 +164,7 @@ function branchArguments(
         token += ch;
       }
     }
-    args.push({ type: m[1] === "selectordinal" ? "ordinal" : "cardinal", selectors });
+    if (kinds.split("|").includes(m[1] ?? "")) args.push({ type: m[1] === "selectordinal" ? "ordinal" : "cardinal", selectors });
   }
   return args;
 }

@@ -145,7 +145,8 @@ function firstLiteralSecretInMcp(content) {
     if (!env || typeof env !== "object") continue;
     for (const [key, val] of Object.entries(env)) {
       if (!SECRET_KEY_RE.test(key)) continue;
-      const isRef = typeof val === "string" && val.startsWith("${") && val.endsWith("}");
+      // References and nothing else: a key typed after `:-` (a default) or between two references is a literal.
+      const isRef = typeof val === "string" && /^(?:\$\{(?:(?!:-)[^}])+(?::-)?\})+$/.test(val);
       if (!isRef) return { server, key };
     }
   }
