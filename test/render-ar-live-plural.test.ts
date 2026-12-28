@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,7 +19,7 @@ beforeEach(() => {
   for (const dir of ["sandbox", "bin", "eval/fixtures/app/messages"]) mkdirSync(join(root, dir), { recursive: true });
   copyFileSync(SCRIPT, join(root, "sandbox", "render-ar.mjs"));
   writeFileSync(join(root, "eval/fixtures/app/messages/ar.json"), JSON.stringify({ home: { cartSummary: MESSAGE } }));
-  writeFileSync(join(root, "bin", "npx"), "#!/bin/sh\nexec sleep 10\n");
+  writeFileSync(join(root, "bin", "npx"), '#!/bin/sh\necho "$@" > "$0.args"\nexec sleep 10\n');
   chmodSync(join(root, "bin", "npx"), 0o755);
   writeFileSync(join(root, "stub.mjs"), "globalThis.fetch = async () => new Response(process.env.FAKE_HTML);\n");
 });
@@ -44,6 +44,11 @@ it("fails when the right-to-left page does not show the Arabic plural", () => {
   const run = renderLive("You have 3 products in your cart");
   expect(run.status).toBe(1);
   expect(run.stderr).toContain("Arabic plural for 3");
+}, 20_000);
+
+it("starts a dev server that only this machine can reach", () => {
+  renderLive("any page");
+  expect(readFileSync(join(root, "bin", "npx.args"), "utf8")).toContain("next dev -H 127.0.0.1 ");
 }, 20_000);
 
 it("passes when the page shows the Arabic form for 3", () => {

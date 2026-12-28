@@ -104,7 +104,8 @@ async function renderLive() {
   const { spawn } = await import("node:child_process");
   const PORT = 3939;
   process.stdout.write(`sandbox: MODE=live — booting next dev on :${PORT} (additive E2B/ubuntu path)\n`);
-  const server = spawn("npx", ["next", "dev", "-p", String(PORT)], { cwd: FIXTURE, stdio: ["ignore", "pipe", "pipe"] });
+  // -H: without an address, next dev listens on every network this machine is on.
+  const server = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(PORT)], { cwd: FIXTURE, stdio: ["ignore", "pipe", "pipe"] });
   const cleanup = () => { try { server.kill("SIGTERM"); } catch { /* already gone */ } };
   try {
     // wait for the server to answer (poll up to ~60s — Next cold start)
@@ -113,7 +114,7 @@ async function renderLive() {
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1500));
       try {
-        const res = await fetch(`http://localhost:${PORT}/ar/`);
+        const res = await fetch(`http://127.0.0.1:${PORT}/ar/`);
         if (res.ok) { html = await res.text(); break; }
       } catch { /* not up yet */ }
     }
