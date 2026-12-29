@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { walkFiles, readJsonSafe, flattenKeys } from "../util/fs-walk.js";
-import { hasUnclosedBrace, inspectIcu } from "../../lib/icu-parse.js";
+import { icuSyntaxFault, inspectIcu } from "../../lib/icu-parse.js";
 import { validateBcp47 } from "../../lib/bcp47.js";
 
 /** One failed check, citable by leg + brain ID. */
@@ -107,7 +107,9 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   const messagesDir = findMessagesDir(appDir);
   const catalogs = new Map<string, Record<string, string>>();
   if (messagesDir) {
-    for (const file of walkFiles(messagesDir, [".json"])) {
+    const unread = (path: string) =>
+      failures.push({ check: "format", detail: `the folder ${relative(appDir, path)} is a link or cannot be opened, so its texts were not checked`, source: "JTBD-10" });
+    for (const file of walkFiles(messagesDir, [".json"], unread)) {
       const loc = localeFromFile(file);
       const read = readJsonSafe(file);
       if (read.ok) {
@@ -179,6 +181,11 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
     }
   }
 
+  // i18next has its own grammar (`{{name}}`), so its texts are not read as ICU.
+  const packageJson = join(appDir, "package.json");
+  const uses = existsSync(packageJson) ? readFileSync(packageJson, "utf8") : "";
+  const isIcu = !/"(?:next-|react-)?i18next"/.test(uses) || /"(?:next|use|react)-intl"/.test(uses);
+
   // --- leg: many-plural (S3/P6 — the canary; refuse plurals "done from English") ---
   // For each locale, every catalog string that contains a plural arg must author every category the locale uses.
   for (const loc of locales) {
@@ -186,8 +193,9 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
     if (!cat) continue;
     for (const [key, value] of Object.entries(cat)) {
       // The runtime cannot parse such a text, so the reader sees the key in its place.
-      if (hasUnclosedBrace(value)) {
-        failures.push({ check: "format", locale: loc, detail: `key '${key}': a \`{\` is never closed, so the text cannot be shown`, source: "JTBD-2" });
+      const fault = isIcu ? icuSyntaxFault(value) : undefined;
+      if (fault) {
+        failures.push({ check: "format", locale: loc, detail: `key '${key}': ${fault}, so the text cannot be shown`, source: "JTBD-2" });
       }
       if (!/,\s*(?:plural|selectordinal)\s*,/.test(value)) continue;
       const insp = inspectIcu(value, intlLocale(loc));

@@ -111,7 +111,8 @@ it("check: fails for each missing text, plural form or text direction, and for n
     writeFileSync(join(root, "app/layout.tsx"), "export const L = () => <html" + dir + ">x</html>;");
     for (const [l, texts] of [["en", en], [locale, other]] as const) writeFileSync(join(root, "messages", l + ".json"), JSON.stringify(texts));
     const { failures, pass } = runCheck(root, []);
-    const got = failures.map((f) => (f.check === "plural" ? f.locale + " " + /^key '(.*?)':/s.exec(f.detail)?.[1] : f.check === "key-completeness" ? "missing " + parseInt(f.detail, 10) : f.check));
+    // A plural that lost its 'other' is also a text that next-intl cannot read, and check says both.
+    const got = failures.filter((f) => !/(?:plural|selectordinal)} has no 'other' branch/.test(f.detail)).map((f) => (f.check === "plural" ? f.locale + " " + /^key '(.*?)':/s.exec(f.detail)?.[1] : f.check === "key-completeness" ? "missing " + parseInt(f.detail, 10) : f.check));
     const odd = Object.keys(en).filter((k) => [locale, "en"].some((l) => want.includes(l + " " + k) !== got.includes(l + " " + k)));
     const input = JSON.stringify([locale, dir, Object.keys(en).filter((k) => other[k] == null), odd.map((k) => [k, en[k], other[k]])]);
     expect([pass, ...got.sort()], "input: " + input).toEqual([want.length === 0, ...want.sort()]);

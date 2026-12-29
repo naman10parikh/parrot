@@ -174,12 +174,101 @@ export function isPluralCategory(token: string): token is PluralCategory {
   return (VALID_CATEGORIES as readonly string[]).includes(token);
 }
 
-/** Whether a `{` is never closed. Quoted literals (`'{'`) and a stray top-level `}` are plain text in ICU. */
-export function hasUnclosedBrace(message: string): boolean {
-  let depth = 0;
-  for (const ch of message.replace(/''/g, "").replace(/'[{}#<>][^']*'?/g, "")) {
-    if (ch === "{") depth++;
-    else if (ch === "}" && depth > 0) depth--;
-  }
-  return depth > 0;
+/** A name in FormatJS, the parser under next-intl: no space and no punctuation. */
+const ICU_NAME = /[^\p{White_Space}\p{Pattern_Syntax}]*/uy;
+const NEVER_CLOSED = "a `{` is never closed";
+
+/**
+ * Why FormatJS, the parser under next-intl, cannot read a message, or undefined when it can. The reader then sees the
+ * key in place of the text. Quoted literals (`'{'`) and a stray top-level `}` are plain text in ICU.
+ */
+export function icuSyntaxFault(message: string): string | undefined {
+  let i = 0;
+  const peek = (): string => message.charAt(i);
+  const space = (): void => {
+    while (/\s/.test(peek())) i++;
+  };
+  const name = (): string => {
+    ICU_NAME.lastIndex = i;
+    const found = ICU_NAME.exec(message)?.[0] ?? "";
+    i += found.length;
+    return found;
+  };
+  /** Pass a `'`, and the quoted text that it opens. */
+  const quote = (inPlural: boolean): void => {
+    const opens = /[{}<>]/.test(message.charAt(i + 1)) || (inPlural && message.charAt(i + 1) === "#");
+    i += message.charAt(i + 1) === "'" ? 2 : 1;
+    if (!opens) return;
+    while (i < message.length && (peek() !== "'" || message.charAt(i + 1) === "'")) i += peek() === "'" ? 2 : 1;
+    i++;
+  };
+  /** Read to the end, or to the `}` of the branch that the text stands in. */
+  const text = (nested: boolean, inPlural: boolean): string | undefined => {
+    while (i < message.length) {
+      if (peek() === "}" && nested) return undefined;
+      if (peek() === "'") quote(inPlural);
+      else if (peek() === "{") {
+        const fault = argument();
+        if (fault) return fault;
+      } else i++;
+    }
+    return nested ? NEVER_CLOSED : undefined;
+  };
+  const argument = (): string | undefined => {
+    i++;
+    space();
+    if (peek() === "}") return "`{}` names no value";
+    const arg = name();
+    space();
+    if (i >= message.length) return NEVER_CLOSED;
+    if (peek() === "}" && arg) {
+      i++;
+      return undefined;
+    }
+    if (!arg) return "a `{` is not followed by a name";
+    if (peek() !== ",") return `\`{${arg}\` goes on without a \`,\` or a \`}\`: a name is one word without punctuation`;
+    i++;
+    space();
+    const type = name();
+    space();
+    if (/^(?:number|date|time)$/.test(type)) {
+      for (let depth = 0; i < message.length; ) {
+        if (peek() === "'") quote(false);
+        else if (peek() === "}" && depth-- === 0) {
+          i++;
+          return undefined;
+        } else if (message.charAt(i++) === "{") depth++;
+      }
+      return NEVER_CLOSED;
+    }
+    if (!/^(?:plural|selectordinal|select)$/.test(type)) {
+      return type ? `'${type}' in \`{${arg}, ${type}\` is not a kind of value` : `\`{${arg},\` names no kind of value`;
+    }
+    if (peek() !== ",") return i >= message.length ? NEVER_CLOSED : `{${arg}, ${type}} has no branches`;
+    i++;
+    space();
+    const offset = /^offset:\s*-?\d+/.exec(message.slice(i));
+    if (offset && type !== "select") i += offset[0].length;
+    const branches: string[] = [];
+    for (;;) {
+      space();
+      const exact = type === "select" ? undefined : /^=-?\d+/.exec(message.slice(i))?.[0];
+      if (exact) i += exact.length;
+      const selector = exact ?? name();
+      if (!selector) break;
+      space();
+      if (i >= message.length) return NEVER_CLOSED;
+      if (peek() !== "{") return `the branch '${selector}' of '${arg}' does not open with a \`{\``;
+      i++;
+      const fault = text(true, type !== "select");
+      if (fault) return fault;
+      i++;
+      branches.push(selector);
+    }
+    if (i >= message.length) return NEVER_CLOSED;
+    if (peek() !== "}") return `the branches of '${arg}' hold a \`${peek()}\` that does not belong there`;
+    i++;
+    return branches.includes("other") ? undefined : `{${arg}, ${type}} has no 'other' branch`;
+  };
+  return text(false, false);
 }
