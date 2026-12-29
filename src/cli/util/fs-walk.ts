@@ -17,8 +17,21 @@ const IGNORE_DIRS = new Set([
 /** Build output only when it sits beside a package.json. Deeper down it is a real folder (`/en/coverage`). */
 const OUTPUT_DIRS = new Set(["dist", "build", "out", "coverage"]);
 
-/** Recursively list files under `root` whose extension is in `exts` (e.g. [".tsx", ".jsx"]). */
-export function walkFiles(root: string, exts?: readonly string[]): string[] {
+/** What a link leads to; one that leads nowhere holds nothing. */
+function target(link: string): "file" | "folder" | undefined {
+  try {
+    const at = statSync(link);
+    return at.isFile() ? "file" : at.isDirectory() ? "folder" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Recursively list files under `root` whose extension is in `exts` (e.g. [".tsx", ".jsx"]). A link to a file counts as
+ * the file. `onUnread` hears of each folder that is passed over: one that cannot be opened, or a link to one.
+ */
+export function walkFiles(root: string, exts?: readonly string[], onUnread?: (path: string) => void): string[] {
   const out: string[] = [];
   if (!existsSync(root)) return out;
   const stack: string[] = [root];
@@ -29,14 +42,17 @@ export function walkFiles(root: string, exts?: readonly string[]): string[] {
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
-      continue; // unreadable dir — skip, don't crash the gate
+      onUnread?.(dir); // unreadable dir — skip, don't crash the gate
+      continue;
     }
     const isPackageRoot = entries.some((e) => e.name === "package.json");
     for (const e of entries) {
       const full = join(dir, e.name);
+      const linked = e.isSymbolicLink() ? target(full) : undefined;
+      if (linked === "folder") onUnread?.(full);
       if (e.isDirectory()) {
         if (!IGNORE_DIRS.has(e.name) && !(isPackageRoot && OUTPUT_DIRS.has(e.name))) stack.push(full);
-      } else if (e.isFile()) {
+      } else if (e.isFile() || linked === "file") {
         if (!exts || exts.includes(extname(e.name))) out.push(full);
       }
     }

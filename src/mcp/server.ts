@@ -30,7 +30,7 @@ import { serveStdio, type RpcHandler } from "./jsonrpc.js";
 import { runInit, type I18nLib } from "../cli/commands/init.js";
 import { runExtract } from "../cli/commands/extract.js";
 import { runCheck, type CheckFailure } from "../cli/commands/check.js";
-import { hasUnclosedBrace, inspectIcu } from "../lib/icu-parse.js";
+import { icuSyntaxFault, inspectIcu } from "../lib/icu-parse.js";
 import { validateBcp47 } from "../lib/bcp47.js";
 
 /** Server identity advertised in `initialize`. */
@@ -317,9 +317,8 @@ const TOOL_HANDLERS: Readonly<Record<string, RpcHandler>> = {
     const insp = inspectIcu(message, locale);
     const missingPluralCategories = insp.warnings.filter((w) => w.pitfall === "P6").map((w) => w.message);
     const warnings: { pitfall: string; message: string }[] = [...insp.warnings];
-    if (hasUnclosedBrace(message)) {
-      warnings.push({ pitfall: "syntax", message: "a `{` is never closed, so the message cannot be parsed" });
-    }
+    const fault = icuSyntaxFault(message);
+    if (fault) warnings.push({ pitfall: "syntax", message: `${fault}, so the message cannot be parsed` });
     const out = {
       valid: warnings.length === 0,
       hasPlural: insp.hasPlural,
