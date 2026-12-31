@@ -49,7 +49,7 @@ it("blocks a key typed into headers, args or url wherever it stands, and never a
   // Each makes a server around one value: a reference must pass, a typed key must not.
   const PLACES: ((value: string) => object)[] = [
     (v) => ({ url: "https://x.test/mcp", headers: { [pick(["Authorization", "authorization", "Proxy-Authorization"])]: pick(["Bearer ", "bearer ", "Basic ", ""]) + v } }),
-    (v) => ({ url: "https://x.test/mcp", headers: { Accept: "text/plain", [pick(["X-API-Key", "x-auth", "Cookie", "PRIVATE-TOKEN"])]: v } }),
+    (v) => ({ url: "https://x.test/mcp", headers: { Accept: "text/plain", [pick(["X-API-Key", "x-auth", "Cookie", "PRIVATE-TOKEN", "X-Api-Key-2"])]: v } }),
     (v) => ({ command: "npx", args: ["-y", "x-mcp", pick(["--api-key", "--token", "--access-token", "--password", "--client-secret", "--key"]), v] }),
     (v) => ({ command: "npx", args: ["x-mcp", pick(["--api-key=", "--token=", "--auth_token=", "--key="]) + v, "--port", "80"] }),
     (v) => ({ command: "docker", args: ["run", "-e", pick(["GITHUB_TOKEN=", "OPENAI_API_KEY=", "STRIPE_KEY=", "DB_PASSWORD="]) + v, "image"] }),
@@ -69,7 +69,7 @@ it("blocks a key typed into headers, args or url wherever it stands, and never a
   ];
   for (let i = 0; i < 2000; i++) {
     const [bad, place] = [int(2) === 0, pick(PLACES)];
-    const target = int(4) === 0 ? (bad ? pick([{ url: "https://x.test/" + shape() }, { command: "x", args: [shape()] }]) : pick(PLAIN)) : place(bad ? typed() : ref());
+    const target = int(4) === 0 ? (bad ? pick([{ url: "https://x.test/" + shape() }, { command: "x", args: [shape()] }, { url: "https://x.test/mcp", headers: { "X-Client": shape() } }, { command: "x", env: { OPENAI: shape() } }]) : pick(PLAIN)) : place(bad ? typed() : ref());
     const servers = { a: pick(PLAIN), target, z: pick(PLAIN) };
     const content = JSON.stringify({ mcpServers: servers });
     const hit = find(content) as { server: string } | null;
