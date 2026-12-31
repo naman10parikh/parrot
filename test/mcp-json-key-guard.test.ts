@@ -49,7 +49,7 @@ it("blocks a key typed into headers, args or url wherever it stands, and never a
   // Each makes a server around one value: a reference must pass, a typed key must not.
   const PLACES: ((value: string) => object)[] = [
     (v) => ({ url: "https://x.test/mcp", headers: { [pick(["Authorization", "authorization", "Proxy-Authorization"])]: pick(["Bearer ", "bearer ", "Basic ", ""]) + v } }),
-    (v) => ({ url: "https://x.test/mcp", headers: { Accept: "text/plain", [pick(["X-API-Key", "x-auth", "Cookie", "PRIVATE-TOKEN"])]: v } }),
+    (v) => ({ url: "https://x.test/mcp", headers: { Accept: "text/plain", [pick(["X-API-Key", "x-auth", "Cookie", "PRIVATE-TOKEN", "X-Api-Key-2"])]: v } }),
     (v) => ({ command: "npx", args: ["-y", "x-mcp", pick(["--api-key", "--token", "--access-token", "--password", "--client-secret", "--key"]), v] }),
     (v) => ({ command: "npx", args: ["x-mcp", pick(["--api-key=", "--token=", "--auth_token=", "--key="]) + v, "--port", "80"] }),
     (v) => ({ command: "docker", args: ["run", "-e", pick(["GITHUB_TOKEN=", "OPENAI_API_KEY=", "STRIPE_KEY=", "DB_PASSWORD="]) + v, "image"] }),
@@ -63,12 +63,13 @@ it("blocks a key typed into headers, args or url wherever it stands, and never a
     { command: "node", args: ["./dist/server.js", "--api-version", "2", "--max-tokens", "4000", "--primary-key", "id"] },
     { command: "npx", args: ["x-mcp", "--token-file", "./token.txt", "--private-key", "./key.pem", "--token", "--verbose"] },
     { command: "docker", args: ["run", "-e", "GITHUB_TOKEN", "-e", "LOG=info", "image"] },
-    { url: "https://x.test:8443/mcp?version=2&keyboard=us#token", headers: { "Content-Type": "application/json", "X-Region": "eu" } },
+    { url: "https://x.test:8443/mcp?version=2&keyboard=us#token", headers: { "Content-Type": "application/json", "X-Region": "eu", "X-GitHub-Api-Version": "2022-11-28" } },
+    { command: "npx", args: ["mcp-remote", "https://x.test", "--header", "X-Api-Version: 2"] },
     { type: "sse", url: "http://localhost:3000/a@b/c:d" },
   ];
   for (let i = 0; i < 2000; i++) {
     const [bad, place] = [int(2) === 0, pick(PLACES)];
-    const target = int(4) === 0 ? (bad ? pick([{ url: "https://x.test/" + shape() }, { command: "x", args: [shape()] }]) : pick(PLAIN)) : place(bad ? typed() : ref());
+    const target = int(4) === 0 ? (bad ? pick([{ url: "https://x.test/" + shape() }, { command: "x", args: [shape()] }, { url: "https://x.test/mcp", headers: { "X-Client": shape() } }, { command: "x", env: { OPENAI: shape() } }]) : pick(PLAIN)) : place(bad ? typed() : ref());
     const servers = { a: pick(PLAIN), target, z: pick(PLAIN) };
     const content = JSON.stringify({ mcpServers: servers });
     const hit = find(content) as { server: string } | null;
