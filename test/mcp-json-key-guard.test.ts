@@ -63,7 +63,8 @@ it("blocks a key typed into headers, args or url wherever it stands, and never a
     { command: "node", args: ["./dist/server.js", "--api-version", "2", "--max-tokens", "4000", "--primary-key", "id"] },
     { command: "npx", args: ["x-mcp", "--token-file", "./token.txt", "--private-key", "./key.pem", "--token", "--verbose"] },
     { command: "docker", args: ["run", "-e", "GITHUB_TOKEN", "-e", "LOG=info", "image"] },
-    { url: "https://x.test:8443/mcp?version=2&keyboard=us#token", headers: { "Content-Type": "application/json", "X-Region": "eu" } },
+    { url: "https://x.test:8443/mcp?version=2&keyboard=us#token", headers: { "Content-Type": "application/json", "X-Region": "eu", "X-GitHub-Api-Version": "2022-11-28" } },
+    { command: "npx", args: ["mcp-remote", "https://x.test", "--header", "X-Api-Version: 2"] },
     { type: "sse", url: "http://localhost:3000/a@b/c:d" },
   ];
   for (let i = 0; i < 2000; i++) {

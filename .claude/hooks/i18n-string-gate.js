@@ -130,6 +130,8 @@ const REFS_RE = /^(?:\$\{(?:(?!:-)[^}])+(?::-)?\})+$/;
 const isRef = (val) => typeof val === "string" && REFS_RE.test(val);
 // A login header may name its scheme before the reference: "Bearer ${TOKEN}".
 const isHeaderRef = (val) => typeof val === "string" && REFS_RE.test(val.replace(/^\s*(?:Bearer|Basic|Token)\s+/i, ""));
+// The name of a header that holds a key. Narrower too: `X-GitHub-Api-Version: 2022-11-28` is no key.
+const SECRET_HEADER_RE = /auth|cookie|token|secret|password|credential|key$/i;
 // The name of a flag, an `-e NAME=` or a query part that holds a key. Narrower than SECRET_KEY_RE: `--api-version 2` is no key.
 const SECRET_ARG_RE = /(?:^|[-_.])(?:token|secret|password|passwd|(?:api|access|private|auth|secret)[-_]?key)$|^-*key$/i;
 const isSecretArg = (name) => SECRET_ARG_RE.test(name) || /[A-Z0-9]_KEY$/.test(name);
@@ -140,7 +142,7 @@ const KEY_SHAPE_RE = /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xo
 /** The name of the place in a server's `headers`, `args` or `url` that holds a typed-in key, or null. */
 function literalSecretOutsideEnv(cfg) {
   for (const [name, val] of Object.entries((cfg && cfg.headers) || {})) {
-    if ((SECRET_KEY_RE.test(name) || /auth|cookie/i.test(name)) && !isHeaderRef(val)) return name;
+    if (SECRET_HEADER_RE.test(name) && !isHeaderRef(val)) return name;
   }
   const args = cfg && Array.isArray(cfg.args) ? cfg.args.map(String) : [];
   for (let i = 0; i < args.length; i++) {
@@ -153,7 +155,7 @@ function literalSecretOutsideEnv(cfg) {
       if (val && !/^--/.test(val) && !PATH_RE.test(val) && !isRef(val)) return name;
     }
     const header = /^([\w-]+):\s*(.+)$/.exec(arg); // `--header "Authorization: Bearer x"`, as mcp-remote takes it
-    if (header && /auth|cookie|token|secret|key$/i.test(header[1]) && !isHeaderRef(header[2])) return header[1];
+    if (header && SECRET_HEADER_RE.test(header[1]) && !isHeaderRef(header[2])) return header[1];
     if (KEY_SHAPE_RE.test(arg)) return "args";
     if (/^\w+:\/\//.test(arg) && literalInUrl(arg)) return "args";
   }
