@@ -31,4 +31,11 @@ describe("runCheck when English is a regional locale", () => {
     const failed = incomplete({ "en-GB": { title: "Hi" }, "en-US": { title: "Hi", cta: "Buy" }, "fr-FR": { title: "Salut" } });
     expect(failed).toEqual(["en-GB", "fr-FR"]);
   });
+
+  it("says so when only English was checked", () => {
+    incomplete({ en: { title: "Hi" }, "en-GB": { title: "Hi" } });
+    expect(runCheck(dir, []).warnings.join()).toContain("only English was checked");
+    incomplete({ pl: { title: "Hej" } });
+    expect(runCheck(dir, []).warnings.join()).not.toContain("only English");
+  });
 });

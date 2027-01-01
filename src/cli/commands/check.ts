@@ -136,6 +136,9 @@ export function runCheck(appDir: string, requestedLocales: string[]): CheckResul
   }
 
   const locales = requestedLocales.length > 0 ? requestedLocales : [...catalogs.keys()].sort();
+  if (locales.length > 0 && locales.every((l) => /^en([-_]|$)/i.test(l))) {
+    warnings.push("only English was checked, so plurals and right-to-left layout are untested: name `pl` and `ar` in --locales");
+  }
   const keyCount = (l: string) => Object.keys(catalogs.get(l) ?? {}).length;
   // The sort is stable, so on a tie the first locale stays the baseline.
   const baseline = catalogs.has("en")
