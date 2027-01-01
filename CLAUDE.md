@@ -19,7 +19,7 @@ only what Claude Code uses. Persona: `identity/SOUL.md`.
 `.claude/settings.json` wires three `PreToolUse` hooks through `$CLAUDE_PROJECT_DIR`:
 
 - `.claude/hooks/i18n-string-gate.js` on `Write|Edit|MultiEdit`: exits 2, which blocks the edit, when it adds a
-  hardcoded user-facing string (same gaps as `extract`) to a `.tsx` or `.jsx` file, or a literal value for a secret-shaped key in `.mcp.json`.
+  hardcoded user-facing string (same gaps as `extract`), or code that looks like one, such as `a > b && c < d`, to a `.tsx` or `.jsx` file, or a literal value for a secret-shaped key in `.mcp.json`.
   The secret check works on a full `Write` only: an `Edit` fragment is not valid JSON, so it passes. It does not cover
   `.mcp.dev.json`. Check both by eye.
   The plugin ships the same hook through `hooks/hooks.json`.
