@@ -1,7 +1,7 @@
 # AGENTS.md — parrot, the i18n / l10n employee
 
 > For coding agents (Claude Code, the Energy hub, sibling employees). parrot is a **tool-employee**: you call
-> it via its CLI and its MCP server. It returns **verdicts + diffs**, and it tests in `pl`/`ar`/`he` — never
+> it via its CLI and its MCP server. It returns **verdicts**, no diffs. Test in `pl` and `ar`, never
 > English alone. This file is the agent-facing contract; the human-facing guide is `README.md`, the operating
 > rules are the spine below, the agent-discovery index is `llms.txt`, and the expertise lives in `brain/**.md`.
 
@@ -57,7 +57,7 @@ categories + RTL + connected script).
   `node bin/parrot <command> [args]`.
 - **The MCP server** over stdio: `npx -y -p github:naman10parikh/parrot parrot-mcp` (9 tools and the 6 brain files
   as resources). In a clone: `node dist/mcp/server.js`.
-- `init`, `extract` and `check`, and every MCP tool that takes `dir`, read the app folder you pass. None of the
+- `init` and `parrot_init` write into the app folder you pass; `extract`, `check` and the other MCP tools with `dir` only read it. None of the
   commands needs an account or a key.
 
 ## Develop and test
@@ -103,8 +103,8 @@ command that is not built yet: eight in this table are not (see the note under i
 
 | Command | What it does |
 | --- | --- |
-| `parrot init [--lib next-intl] [--dir <app>]` (`--lib i18next` is not built and throws) | Wire the i18n runtime into a (Next.js) app: the 4 load-bearing next-intl files, **version-detected middleware** (`proxy.ts` on Next 16, P2), `setRequestLocale` in the layout and the starter page it creates (P1), `await params` (P3), a deliberate `localePrefix`. Idempotent — never rewrites your pages, so add `setRequestLocale` to each static page you already have. |
-| `parrot extract [--dir <app>]` | Scan source for **hardcoded user-facing strings** (the catalog bypass) + report used-but-missing / defined-but-unused keys; never constructs keys dynamically (O19). It ignores `useTranslations("home")` namespaces: `t("title")` is reported as missing `title` and unused `home.title`. Confirm each key before you act. Only hardcoded strings make it exit 1. |
+| `parrot init [--lib next-intl] [--dir <app>]` (`--lib i18next` is not built and throws) | Wire next-intl into a Next.js app, without `i18n/navigation.ts`, the `next.config` plugin and the package (add those): **version-detected middleware** (`proxy.ts` on Next 16, P2), `setRequestLocale` in the layout and the starter page it creates (P1), `await params` (P3), a deliberate `localePrefix`. Idempotent — never rewrites your pages, so add `setRequestLocale` to each static page you already have. |
+| `parrot extract [--dir <app>]` | Scan source for **hardcoded user-facing strings** (the catalog bypass) + report used-but-missing / defined-but-unused keys; never constructs keys dynamically (O19). It ignores `useTranslations("home")` namespaces: `t("title")` is reported as missing `title` and unused `home.title`. Confirm each key before you act. Only hardcoded strings make it exit 1. Exit 0 is no proof: it misses single words, text with a `{value}` and text not on one line with its tags. |
 | `parrot check [--locales en,pl,ar,he] [--json]` | The **CI correctness gate**: key-completeness + many-plural (`pl`/`ar`, S3) + RTL (a layout sets `dir`, S7) + malformed catalog JSON or a text that the ICU parser cannot read (a `{` never closed, `{}`, `{first name}`, a `select` without `other`) + valid BCP-47 locale codes (S11) + `setRequestLocale`-presence + version-correct middleware. Non-zero on any failure. It does not read tags: next-intl also refuses a text with `<br>` or `<a href="…">` in it, and this check passes it. It does not read CSS or hreflang links, so check logical props, self-reference, reciprocity and x-default yourself. |
 | `parrot icu "<message>" [--locale ar]` | Author/validate an ICU MessageFormat message: warns on missing plural categories, the dash-in-`select` trap (P7), the apostrophe trap (P8); **refuses concatenated fragments** (O8/P9). |
 | `parrot rtl audit [--dir <app>]` | RTL-as-coverage audit: flags bare `margin-left` / blanket `scaleX(-1)` / `letter-spacing` on Arabic / missing `dir` (S7, P11–P14); emits a per-component fix list + a screenshot stub. |
@@ -143,7 +143,7 @@ parrot ships its **own** MCP server (in `.mcp.json`, which holds no keys). Call 
 - `parrot_explain({ id }) → { id, found, source, heading, text }`
 - **Resources:** `parrot://brain/{EXPERTISE-MAP,BATTLE-TESTED-SCENARIOS,KNOWN-PITFALLS,OPINIONS,GAPS-AND-DISPUTES,TOOL-MATRIX}`.
 
-> **HARD:** no tool return contains a raw secret or a provider token — the `mt`/`tms` tools return
+> **HARD:** no tool return contains a raw secret or a provider token — the planned `mt`/`tms` tools will return
 > verdicts/handles, not tokens.
 
 ## The 12 JTBD quick-ref (route any i18n task to one)
@@ -168,13 +168,13 @@ Index into `brain/EXPERTISE-MAP.md`; gotchas in `brain/KNOWN-PITFALLS.md`; scena
 
 ## How to introduce yourself to parrot (the call shape)
 
-1. State the task and let parrot place it on the plumbing↔authoring line. If it's "write the words," it hands
-   off and stops.
+1. Place the task on the plumbing↔authoring line yourself: no command or MCP tool does it. If it's "write the words,"
+   hand it off and stop.
 2. For a setup job: `parrot init --dir <app> --lib next-intl` → `parrot extract --dir <app> --json` →
    `parrot check --dir <app> --locales en,pl,ar --json`.
 3. For a correctness question: `parrot brain "<q>"` or the MCP `parrot_explain` (P-id, S-id or O-id) to get the cited
    stance, then the relevant skill (`skills/*/SKILL.md`).
-4. Never accept "it works in English" as proof — parrot tests in `pl`/`ar`/`he`.
+4. Never accept "it works in English" as proof. Without `--locales en,pl,ar`, `check` can pass an app that has only English.
 
 ## Where things live
 
@@ -213,7 +213,7 @@ library is commoditized — the discipline (CI gate + plural/RTL/format eval) is
 
 4. **MessageFormat 1 is the default; MessageFormat 2 is watch-list only.** MF2 has ~zero 2026 adoption
    (~6–10 weekly downloads vs MF1's ~300k), is TC39 Stage-2, has no TMS support and zero production case
-   studies. Default to MF1; a `--mf2` path is documented-not-built; the RSI loop watches for the
+   studies. Default to MF1; there is no `--mf2` path, and the RSI loop does not watch for the
    Stage-3 trip-wire (O25/S16).
 
 5. **Surgical, never gold-plated.** i18n is "painful to retrofit late," so wire it cheaply on day 1 and
@@ -241,4 +241,4 @@ stdio server) · `src/dispatch` (the JTBD router) · `eval/` (Hamel L1/L2/L3 + t
 For agents working on this repository in Claude Code: `.claude/rules/core.md` loads in every chat, the other files in
 `.claude/rules/` load only for the paths they name, `.claude/skills/` holds the working skills (parrot's own skills are
 in `skills/`), and `.claude/settings.json` wires the hooks.
-Smaller models: remove the claudeMdExcludes line in .claude/settings.json to load .claude/rules/steps/.
+Smaller models: read the files in `.claude/rules/steps/` before you start. Do not edit `.claude/settings.json` for this: it also wires the guards.
